@@ -404,14 +404,21 @@ Each milestone has well-documented reference model to compare against.
 
 ## Related GitHub Resources
 
-**Issues**:
-- Milestone 1 tasks (to be created)
-- Milestone 2 tasks (to be created)
+**GitHub Milestones**:
+- [Milestone #5: M1 - Single-Turn QA](https://github.com/marctjones/klareco/milestone/5)
+- [Milestone #6: M2 - Multi-Turn Chat](https://github.com/marctjones/klareco/milestone/6)
 
-**Discussions**:
-- Open questions about milestones (to be created)
-- Training data sourcing strategies
-- Evaluation methodology
+**Epic Issues**:
+- [Issue #16: Epic - Milestone 1 (Single-Turn QA)](https://github.com/marctjones/klareco/issues/16)
+- [Issue #17: Epic - Milestone 2 (Multi-Turn Chat)](https://github.com/marctjones/klareco/issues/17)
 
-**Project Board**:
-- Milestone tracking (to be created)
+**Discussions (Open Questions)**:
+
+*Milestone 1*:
+- [Discussion #18: M1 Training Data Strategy](https://github.com/marctjones/klareco/discussions/18) - Quality vs quantity, parse thresholds
+- [Discussion #19: M1 Reasoning Core Architecture Design](https://github.com/marctjones/klareco/discussions/19) - Layer count, hidden size, attention patterns
+- [Discussion #20: M1 Evaluation Methodology](https://github.com/marctjones/klareco/discussions/20) - Benchmarks, metrics, comparison methods
+
+*Milestone 2*:
+- [Discussion #21: M2 Conversation Data Collection](https://github.com/marctjones/klareco/discussions/21) - Data sources, privacy, quality criteria
+- [Discussion #22: M2 Multi-Turn Training Approach](https://github.com/marctjones/klareco/discussions/22) - Context window, architecture extensions, training strategy
