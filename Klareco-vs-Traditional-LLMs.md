@@ -2,6 +2,18 @@
 
 This page compares Klareco's **symbolic-first** architecture with traditional **learned-everything** LLMs like OLMo and Pythia.
 
+## Development Milestones
+
+Klareco development follows a **three-milestone roadmap**, comparing against progressively more capable reference models:
+
+| Milestone | Target | Reference Model | Klareco Params | Efficiency | Timeline |
+|-----------|--------|----------------|----------------|------------|----------|
+| **M1: Single-Turn QA** | Match OLMo-1B | [[OLMo Reference Architecture\|OLMo 1B Instruct]] | 20-50M | 20-40× | 0-6 months |
+| **M2: Multi-Turn Chat** | Match Llama 3.1 8B | [[Llama-3.1-8B-Instruct Reference\|Llama 3.1 8B Instruct]] | 50-100M | 75× | 6-12 months |
+| **M3: Complex Reasoning** | GPT-4-level (Esperanto) | GPT-4 | 100-200M | 10-85× | 12-18 months |
+
+See [[Klareco Development Milestones]] for complete roadmap.
+
 ## Core Philosophy Comparison
 
 | Aspect | Traditional LLMs (OLMo) | Klareco |
