@@ -24,6 +24,7 @@ Klareco is a **Pure Esperanto AI** that maximizes deterministic processing and m
 ### Architecture & Design
 - **[[LLM Architecture Fundamentals]]** - Traditional LLMs vs Klareco (5-50x parameter savings)
 - **[[AST Structure and Theory]]** - Abstract Syntax Trees for deterministic parsing
+- **[[AST-Native Training]]** - How to train neural models on AST structure (not tokens)
 - **[[Deterministic vs Learned Boundaries]]** - Design philosophy: what to hardcode vs learn
 
 ### Implementation
