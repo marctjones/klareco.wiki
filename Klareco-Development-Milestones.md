@@ -78,17 +78,21 @@ Output (Esperanto text)
 TOTAL LEARNED: 22-52M parameters
 ```
 
-### Component Status
+### Component Status (Updated December 2024)
 
 | Component | Status | Parameters | Notes |
 |-----------|--------|------------|-------|
-| **Parser** | ✅ Done | 0 | 95.7% accuracy on 1.27M sentences |
+| **Parser** | ✅ Done | 0 | 95% quality on 4.2M sentences |
 | **Deparser** | ✅ Done | 0 | Reconstructs from AST |
 | **Morpheme Analysis** | ✅ Done | 0 | Root/affix decomposition |
-| **Compositional Embeddings** | ✅ Done | 640K | Trained on corpus |
-| **AST Encoder (Tree-LSTM)** | ✅ Done | 2M | 98.7% accuracy |
+| **M1 Enhanced Corpus** | ✅ Done | - | 4.2M sentences, 18.5GB (Issue #28) |
+| **Root Frequency Analysis** | ✅ Done | - | 5K vocab covers 81.2% (Issue #41) |
+| **Affix Classification** | ✅ Done | - | 23 semantic + 40 grammatical (Issue #42) |
+| **Morpheme-Aware Embeddings** | ✅ Done | 709K | Architecture complete (Issue #43) |
+| **AST Encoder (Tree-LSTM)** | ✅ Done | 2M | Legacy whole-word model |
 | **RAG System** | ✅ Done | 0 | Two-stage retrieval |
-| **Corpus (5M sentences)** | 🚧 In Progress | - | Wikipedia + books |
+| **Morpheme Training Script** | 🚧 In Progress | - | Issue #44 (2-3 hours) |
+| **Model Training** | 🚧 In Progress | - | Issue #45 (1-1.5 hours) |
 | **Reasoning Core** | ❌ TODO | 20-50M | Main milestone task! |
 | **Instruction Tuning** | ❌ TODO | - | After reasoning core |
 | **Evaluation Suite** | ❌ TODO | - | Benchmark against OLMo |
@@ -96,17 +100,19 @@ TOTAL LEARNED: 22-52M parameters
 ### Training Data Requirements
 
 **Corpus** (for pre-training):
-- ✅ Wikipedia: ~3.8M sentences (extracting)
-- ✅ Books: ~1.3M sentences (ready)
-- Total: **~5.1M sentences** with metadata
+- ✅ Wikipedia: 4,204,488 sentences (95% parse quality ≥0.7)
+- ✅ Books: 26,875 sentences (LOTR, Hobbit, Poe)
+- ✅ Total: **4,231,363 sentences** with metadata (Issue #28)
+- ✅ Morpheme analysis: 77.9M word instances, 2.1M unique roots (Issue #41)
 
 **Instruction Data** (for fine-tuning):
 - ❌ Need: ~10K instruction-response pairs
 - Sources: Synthetic (GPT-4), Tatoeba, community
 
-**Quality Threshold**:
-- Parse rate ≥ 50% (filters broken sentences)
-- With metadata (citations)
+**Quality Metrics**:
+- Parse quality ≥ 0.7 (95% of M1 corpus meets this)
+- Rich metadata (article titles, sections, chapter names)
+- Morpheme annotations in ASTs
 
 ### Success Criteria vs OLMo-1B-Instruct
 
@@ -123,13 +129,23 @@ TOTAL LEARNED: 22-52M parameters
 
 ### Milestone 1 Tasks
 
-**Phase 1: Corpus Building** (Current)
-- [ ] Extract Wikipedia with sections (fixing now)
-- [ ] Extract books with chapters
-- [ ] Build enhanced corpus with ASTs
+**Phase 1: Corpus Building** ✅ Complete (December 2024)
+- [x] Extract Wikipedia with sections (Issue #28)
+- [x] Extract books with chapters (Issue #28)
+- [x] Build enhanced corpus with ASTs (4.2M sentences)
+- [x] Analyze root frequencies (Issue #41 - 5K vocab)
+- [x] Classify affixes semantic vs grammatical (Issue #42)
+- [x] Design morpheme-aware embeddings (Issue #43 - 709K params)
 - [ ] Create FAISS index for retrieval
 
-**Phase 2: Reasoning Core Training**
+**Phase 1.5: Morpheme-Aware Training** 🚧 In Progress (December 2024)
+- [x] Root frequency analysis complete (Issue #41)
+- [x] Affix classification complete (Issue #42)
+- [x] MorphemeAwareEmbedding architecture (Issue #43)
+- [ ] Implement training script (Issue #44 - 2-3 hours)
+- [ ] Train on M1 corpus (Issue #45 - 1-1.5 hours)
+
+**Phase 2: Reasoning Core Training** ❌ Next Up
 - [ ] Design reasoning core architecture (12-16 layers)
 - [ ] Implement AST-based pre-training
 - [ ] Train on 5M sentence corpus
@@ -368,30 +384,47 @@ Each milestone has well-documented reference model to compare against.
 
 **The Efficiency Trend**: As reference models get larger, Klareco's advantage grows!
 
-## Current Status: Milestone 1 Progress
+## Current Status: Milestone 1 Progress (December 2024)
 
-### ✅ Completed (Foundation)
-- Parser (16 rules, 95.7% accuracy)
-- Deparser (AST → text)
-- Compositional embeddings (640K params, trained)
-- AST Encoder (Tree-LSTM, 2M params, 98.7% accuracy)
-- RAG retrieval system (two-stage)
-- Test infrastructure
+### ✅ Completed (Foundation + M1 Corpus)
+- **Parser** (16 rules, 95% quality on 4.2M sentences)
+- **Deparser** (AST → text reconstruction)
+- **M1 Enhanced Corpus** (4.2M sentences, 18.5GB, Issue #28)
+  - 4.2M Wikipedia + 26.9K books
+  - 95% parse quality ≥0.7
+  - Rich metadata (article titles, sections, chapters)
+- **Root Frequency Analysis** (Issue #41)
+  - 77.9M word instances analyzed
+  - 2.1M unique roots identified
+  - 5K vocabulary covers 81.2% of corpus
+- **Affix Classification** (Issue #42)
+  - 23 semantic affixes (need 128d embeddings)
+  - 40 grammatical affixes (need 16d features)
+- **Morpheme-Aware Embeddings** (Issue #43)
+  - Architecture: 709K params (81% reduction vs 3.9M baseline)
+  - Separates semantic (128d) vs grammatical (16d) components
+  - Attention-based composition for semantic affixes
+- **RAG retrieval system** (two-stage, legacy)
+- **Test infrastructure** (pytest + coverage)
 
-### 🚧 In Progress
-- Corpus building (Wikipedia + books extraction)
-- Enhanced corpus with metadata
-- FAISS indexing
+### 🚧 In Progress (Morpheme-Aware Training)
+- **Training script implementation** (Issue #44 - 2-3 hours remaining)
+- **Model training on M1 corpus** (Issue #45 - 1-1.5 hours)
+  - Three objectives: masked root, composition, grammatical features
+  - 50K samples for initial validation
+  - Expected: 5x faster than sentence-level training
 
 ### ❌ Next Up (Critical Path to M1)
-1. **Reasoning core architecture design** (2-3 weeks)
-2. **Reasoning core training** (4-6 weeks)
-3. **Instruction dataset creation** (2-3 weeks)
-4. **Instruction fine-tuning** (2-3 weeks)
-5. **Evaluation benchmark** (1-2 weeks)
-6. **OLMo comparison** (1 week)
+1. **Complete morpheme training** (Issues #44-45 - 3-4.5 hours)
+2. **FAISS indexing with new embeddings** (1-2 hours)
+3. **Reasoning core architecture design** (2-3 weeks)
+4. **Reasoning core training** (4-6 weeks)
+5. **Instruction dataset creation** (2-3 weeks)
+6. **Instruction fine-tuning** (2-3 weeks)
+7. **Evaluation benchmark** (1-2 weeks)
+8. **OLMo comparison** (1 week)
 
-**Estimated Time to M1**: 3-4 months from now
+**Estimated Time to M1**: 3-4 months from now (after morpheme training completes)
 
 ## See Also
 

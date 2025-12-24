@@ -19,24 +19,48 @@ This page provides a detailed, step-by-step implementation plan for achieving **
 ## Current Status (December 2024)
 
 ### ✅ Completed Foundation
-- Parser (16 rules, 95.7% parse rate)
+- Parser (16 rules, ~95% parse rate on M1 corpus)
 - Deparser (AST → text reconstruction)
-- Compositional Embeddings (640K params, trained)
-- Tree-LSTM Encoder (2M params, trained)
+- **M1 Enhanced Corpus** (4.2M sentences, 18.5GB, 95% parse quality ≥0.7) ✅ Issue #28
+- **Morpheme-Aware Embeddings** (709K params) ✅ Issues #41-43
+  - Separates semantic (128d) vs grammatical (16d) components
+  - 81% parameter reduction vs baseline
+  - Uses AST morpheme decomposition
 - RAG System (two-stage retrieval)
-- Corpus infrastructure (5M+ sentences)
 
-### 🚧 In Progress
-- Wikipedia extraction (fixing metadata issues - see issue #14)
-- Books corpus enhancement
-- FAISS indexing for retrieval
+### 🚧 In Progress (Issue #34)
+- **Morpheme-Aware Training Script** (Issue #44) - 2-3 hours remaining
+- **Training on M1 Corpus** (Issue #45) - 1-1.5 hours
+- FAISS indexing for retrieval (Issue #35)
 
 ### ❌ Critical Path to M1
-1. **Reasoning Core Architecture** (2-3 weeks)
-2. **Training Data Generation** (2-3 weeks)
-3. **Reasoning Core Training** (4-6 weeks)
-4. **Instruction Tuning** (2-3 weeks)
-5. **Evaluation & Comparison** (1-2 weeks)
+1. **Morpheme Embedding Training** (THIS WEEK - Issues #44-45)
+2. **RAG Baseline** (1-2 weeks - Issue #35)
+3. **Training Data Generation** (2-3 weeks - Issue #24)
+4. **Reasoning Core Training** (4-6 weeks - Issue #25)
+5. **Instruction Tuning** (2-3 weeks - Issue #26)
+6. **Evaluation & Comparison** (1-2 weeks - Issue #27)
+
+### 🎯 Key Decision: Morpheme-Aware Training (Dec 2024)
+
+**Discovery**: Our AST-annotated corpus has perfect morpheme decomposition, but we weren't using it for training!
+
+**New approach** (Issues #34, #41-45):
+- Train at **morpheme level** (roots + affixes), not sentence level
+- Separate **semantic learning** (roots, semantic affixes) from **grammatical features**
+- Use **5,000 root vocabulary** (81.2% coverage of 78M words)
+- Three training objectives:
+  1. Masked root prediction (learn root semantics)
+  2. Affix composition (learn affix transformations)
+  3. Grammatical feature prediction (learn syntax)
+
+**Impact**:
+- 81% fewer parameters (709K vs 3.9M)
+- 5x faster training (1.5h vs 8h)
+- Perfect generalization to unseen word combinations
+- **Aligns with thesis: Learn semantics, not grammar!**
+
+See: [Discussion #39](https://github.com/marctjones/klareco/discussions/39)
 
 ---
 

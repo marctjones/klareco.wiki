@@ -6,22 +6,45 @@ Klareco corpus management focuses on building high-quality Esperanto text collec
 
 ## Corpus Sources
 
+### M1 Enhanced Corpus (Current - December 2024)
+
+**Production corpus** for M1 milestone training:
+- **Size**: 4,231,363 sentences (4.2M Wikipedia + 26.9K books)
+- **File size**: 18.5 GB
+- **Parse quality**: 95% of sentences have ≥0.7 parse quality
+- **Built**: Issue #28 (completed December 2024)
+- **Location**: `data/corpus_enhanced_m1.jsonl`
+
+**Quality distribution**:
+- **69.9%** excellent (0.9-1.0 parse quality)
+- **25.1%** good (0.7-0.9 parse quality)
+- **3.9%** fair (0.5-0.7 parse quality)
+- **1.1%** poor (<0.5 parse quality)
+
+**Morpheme statistics** (Issue #41):
+- **Total word instances**: 77,972,412
+- **Unique roots**: 2,098,172 (includes proper nouns, numbers)
+- **Top 5,000 roots**: 81.2% coverage
+- **Top 10,000 roots**: 85.3% coverage
+
 ### Wikipedia (Vikipedio)
-- **Size**: ~3.8M sentences
-- **Quality**: 91-93% parse rate
+- **Size**: 4,204,488 sentences
+- **Quality**: ~95% parse quality ≥0.7
 - **Metadata**: Article title, ID, section, timestamp
 - **Usage**: General knowledge, Q&A training
+- **Extracted**: Issue #28
 
 ### Books
-- **Lord of the Rings**: ~1.1M sentences (88-91% parse rate)
-- **The Hobbit**: ~200K sentences (89-92% parse rate)
-- **Edgar Allan Poe**: ~50K sentences (87-90% parse rate)
+- **Total**: 26,875 sentences
+- **Sources**: LOTR, The Hobbit, Edgar Allan Poe, others
 - **Metadata**: Chapter name, sentence position
+- **Usage**: Narrative understanding, literary content
+- **Extracted**: Issue #28
 
-### Total Corpus
-- **~5.1M sentences** with full metadata
-- **Average parse rate**: ~91%
-- **File size**: 15-20 GB (with ASTs)
+### Legacy Corpus (Pre-M1)
+- **Tatoeba EN-EO**: 271K parallel sentences
+- **Purpose**: Initial semantic similarity training
+- **Status**: Being replaced by M1 morpheme-aware embeddings
 
 ## Building Enhanced Corpus
 

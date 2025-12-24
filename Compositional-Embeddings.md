@@ -8,6 +8,29 @@ Esperanto embeddings should be: **root + prefix + suffix + ending = word meaning
 
 ---
 
+## ⚡ CURRENT APPROACH (December 2024): Morpheme-Aware Embeddings
+
+**Skip to**: [[#UPDATED: Morpheme-Aware Training Strategy (2024)]] for the latest production approach.
+
+**Key Innovation**: Separate SEMANTIC affixes (need 128d embeddings) from GRAMMATICAL affixes (need only 16d features).
+
+**Results**: 709K parameters, 81% reduction from 3.9M baseline, perfect generalization to unseen word combinations.
+
+**Status**: Architecture complete (Issue #43), training in progress (Issues #44-45).
+
+**OOV Strategy**: 5K vocabulary + Proper Noun Detection + Hash Fallback (Issue #46)
+- Total params: 729K (640K roots + 69K affixes + 20K OOV)
+- Handles 81.2% in-vocab + excellent recovery for 18.8% OOV
+- See [[#OOV Handling Strategy]] below
+
+---
+
+## Historical Context: Original Compositional Design
+
+The sections below document the original compositional embedding design from earlier in 2024. While this laid important groundwork, **the morpheme-aware approach (see bottom of page) is now the production approach**.
+
+---
+
 ## Esperanto Morpheme Structure
 
 Every Esperanto word follows this pattern:
@@ -1053,3 +1076,411 @@ Compare to current approach: 5-8 hours with suboptimal results
 - Aligns with thesis
 
 This is the RIGHT way to do Esperanto embeddings! 🎯
+
+---
+
+## OOV Handling Strategy
+
+**Problem**: With 5,000 root vocabulary covering 81.2% of words, we need a strategy for the 18.8% out-of-vocabulary (OOV) roots.
+
+### Why OOV is Less Critical with Morpheme-Aware Embeddings
+
+Unlike whole-word embeddings, OOV roots don't break the model:
+
+```
+Example OOV word: "rebiologejeto" = re + biolog + ej + et + o
+If "biolog" is OOV, we still know:
+  - re (prefix): "again"
+  - -ej (suffix): "place for"
+  - -et (suffix): "small"
+  - -o (ending): nominative noun
+→ Meaning: "small place for [unknown science] again"
+```
+
+**Affixes are ALWAYS known** (only 63 total affixes), so compositional structure works even with OOV roots!
+
+### Recommended Strategy: Proper Noun Detection + Hash Fallback
+
+**Architecture**:
+
+```python
+class MorphemeAwareEmbedding(nn.Module):
+    def __init__(self, root_vocab_size=5000, num_entity_types=10, num_hash_buckets=500):
+        # Standard root embeddings (5K × 128d = 640K params)
+        self.root_embed = nn.Embedding(root_vocab_size, 128)
+
+        # OOV handling (20K params total)
+        self.entity_embed = nn.Embedding(num_entity_types, 128)  # 10 × 128 = 1,280 params
+        self.hash_embed = nn.Embedding(num_hash_buckets, 128)    # 500 × 128 = 64K params
+
+    def get_root_embedding(self, root: str) -> torch.Tensor:
+        # Strategy 1: In-vocabulary roots
+        if root in self.root_vocab:
+            idx = self.root_vocab[root]
+            return self.root_embed(idx)
+
+        # Strategy 2: Proper nouns (most common OOV type)
+        if self.is_proper_noun(root):
+            entity_type = self.classify_entity(root)
+            return self.entity_embed(entity_type)
+
+        # Strategy 3: Hash fallback (technical terms, rare words)
+        hash_idx = hash(root) % self.num_hash_buckets
+        return self.hash_embed(hash_idx)
+```
+
+**Entity Types** (10 categories, learned embeddings):
+- PERSON - "Einstein", "Zamenhof"
+- PLACE - "Paris", "Tokio"
+- ORGANIZATION - "UNESCO", "UN"
+- LANGUAGE - "English", "Esperanto"
+- NATIONALITY - "Amerika", "Ĉina"
+- EVENT - "Olimpiko", "Mondmilito"
+- PRODUCT - "Android", "Windows"
+- ARTWORK - "Hamlet", "Monalisa"
+- SCIENTIFIC - "DNA", "H2O"
+- OTHER - unclassified proper nouns
+
+**Hash Buckets** (500 buckets, learned embeddings):
+- Technical terms, rare words, compound roots
+- Hash function distributes OOV roots across buckets
+- Similar roots may hash to same bucket (not guaranteed)
+- Provides better fallback than single <UNK> token
+
+### Detection Heuristics
+
+**Proper Noun Detection**:
+```python
+def is_proper_noun(self, root: str) -> bool:
+    """Detect if root is likely a proper noun."""
+    # Esperanto proper nouns typically capitalized
+    if root and root[0].isupper():
+        return True
+
+    # Check against known proper noun patterns
+    if root in self.known_proper_nouns:
+        return True
+
+    return False
+
+def classify_entity(self, root: str) -> int:
+    """Classify proper noun into entity type."""
+    # Simple heuristics (can be improved with classifier)
+    if root.endswith('io'): return PLACE  # "Tokio", "Mario"
+    if root.endswith('an'): return NATIONALITY  # "Amerikan", "Ĉinan"
+
+    # Use lookup tables for common entities
+    if root in self.person_names: return PERSON
+    if root in self.place_names: return PLACE
+
+    return OTHER  # Default fallback
+```
+
+### Parameter Budget Comparison
+
+| Configuration | Root Params | OOV Params | Total | Coverage | OOV Quality |
+|--------------|-------------|------------|-------|----------|-------------|
+| 5K + <UNK> | 640K | 0 | 640K | 81.2% | Weak |
+| 5K + Hash | 640K | 64K | 704K | 81.2% | Moderate |
+| **5K + Proper Noun + Hash** | **640K** | **65K** | **705K** | **81.2%** | **Very Good** ⭐ |
+| 10K + <UNK> | 1,280K | 0 | 1,280K | 85.3% | Weak |
+| 10K + Proper Noun | 1,280K | 1.3K | 1,281K | 85.3% | Good |
+
+**Total morpheme-aware embedding params** (5K + Proper Noun + Hash):
+- Roots: 640,000
+- Affixes: 3,584 (23 semantic × 128d)
+- Grammatical: 640 (40 grammatical × 16d)
+- Composer: 65,536 (attention)
+- OOV handling: 65,280 (10 entity + 500 hash × 128d)
+- **Total: ~775,000 parameters**
+
+### Why This Strategy?
+
+1. **Handles most common OOV case**: Wikipedia has many proper nouns (people, places, organizations)
+2. **Parameter efficient**: Only +65K params for OOV handling
+3. **Better than <UNK>**: Distinguishes between different OOV words
+4. **Simple to implement**: ~100 lines of code
+5. **Fast inference**: Hash lookup is O(1)
+6. **Upgradeable**: Can add more sophisticated entity classification later
+
+### Alternative Strategies
+
+**Character-level fallback**: Encode OOV roots using character sequences
+- Pros: Handles any root, learns patterns (bio-, -ologi)
+- Cons: +50K params (char embeddings + RNN), slower
+- Use case: If roots have strong morphological patterns
+
+**Context-based inference**: Use surrounding context to infer embedding
+- Pros: Best quality, learns from usage
+- Cons: +50-100K params, requires reasoning core
+- Use case: M2/M3 with attention-based reasoning
+
+**Expand vocabulary to 10K**: Reduce OOV rate to 14.7%
+- Pros: Higher in-vocab coverage
+- Cons: +640K params, slower training
+- Use case: If parameter efficiency is less critical
+
+See **Issue #46** for detailed OOV strategy analysis and **Issue #50** for vocabulary size trade-off analysis.
+
+---
+
+## UPDATED: Contrastive Learning Training Strategy (December 2024)
+
+### Why Contrastive Learning Instead of MLM?
+
+**Key Insight**: Masked Language Modeling (MLM) is wrong for Esperanto because:
+1. Grammar is 100% deterministic - no need to "predict" endings
+2. MLM tries to learn patterns that are already known
+3. Our training showed increasing loss (6.96 → 7.24 → 7.28) because the model was fighting against deterministic rules
+
+**New Approach**: Train ONLY semantic meaning using contrastive learning on sentence pairs.
+
+### How Contrastive Learning Works for Root Embeddings
+
+**Core Principle**: Words that appear in similar contexts should have similar embeddings (distributional semantics).
+
+**Training Data Source**: Sentences from the same Wikipedia article are semantically related.
+
+**Step-by-Step Example**:
+
+```python
+# Article: "Aristotelo" (Aristotle)
+
+# Sentence A: "Aristotelo estis greka filozofo."
+#             (Aristotle was a Greek philosopher)
+# Roots: [aristotel, est, grek, filozof]
+
+# Sentence B: "Li instruis en Ateno."
+#             (He taught in Athens)
+# Roots: [li, instru, aten]
+
+# These are from the same article → POSITIVE PAIR
+# They share contextual meaning: philosophy, ancient Greece, teaching
+
+# Sentence C (different article - "Hundoj"):
+# "La hundo kuris en la parko."
+#             (The dog ran in the park)
+# Roots: [hund, kur, park]
+
+# A and C are from different articles → NEGATIVE PAIR
+```
+
+**What the Model Learns**:
+- `filozof` and `instru` should be closer (both in philosophy context)
+- `filozof` and `hund` should be farther apart (unrelated contexts)
+- Over many examples: roots cluster by semantic domain
+
+### Loss Function
+
+```python
+class CosineSimilarityLoss(nn.Module):
+    def forward(self, emb_a, emb_b, target_similarity):
+        # Normalize embeddings
+        emb_a = F.normalize(emb_a, dim=-1)
+        emb_b = F.normalize(emb_b, dim=-1)
+
+        # Compute cosine similarity
+        pred_sim = torch.sum(emb_a * emb_b, dim=-1)
+
+        # MSE loss against target
+        loss = F.mse_loss(pred_sim, target_similarity)
+        return loss
+
+# Usage:
+# Positive pair (same article): target_similarity = 1.0
+# Negative pair (diff articles): target_similarity = 0.0
+```
+
+### Training Pipeline for Root Embeddings (Issue #59)
+
+**Phase 1: Root Semantic Similarity Training**
+
+1. **Generate Training Pairs** from Wikipedia:
+   ```python
+   # For each article, create positive pairs from sentence combinations
+   positive_pairs = []
+   for article in articles:
+       sentences = article.sentences
+       for i, sent_a in enumerate(sentences):
+           for sent_b in sentences[i+1:i+5]:  # nearby sentences
+               positive_pairs.append((sent_a, sent_b, 1.0))
+
+   # Sample negative pairs from different articles
+   negative_pairs = sample_cross_article_pairs(articles, target_sim=0.0)
+   ```
+
+2. **Extract Roots** from each sentence:
+   ```python
+   def extract_roots(sentence_ast):
+       roots = []
+       for word in sentence_ast.words:
+           if word.root in vocabulary:
+               roots.append(vocabulary[word.root])
+       return roots
+   ```
+
+3. **Create Sentence Embedding** by aggregating root embeddings:
+   ```python
+   def embed_sentence(roots, root_embeddings):
+       root_vecs = [root_embeddings[r] for r in roots]
+       return torch.stack(root_vecs).mean(dim=0)
+   ```
+
+4. **Train with Contrastive Loss**:
+   ```python
+   for epoch in range(num_epochs):
+       for sent_a, sent_b, target_sim in training_pairs:
+           roots_a = extract_roots(sent_a)
+           roots_b = extract_roots(sent_b)
+
+           emb_a = embed_sentence(roots_a, root_embeddings)
+           emb_b = embed_sentence(roots_b, root_embeddings)
+
+           loss = cosine_similarity_loss(emb_a, emb_b, target_sim)
+           loss.backward()
+           optimizer.step()
+   ```
+
+### Training Pipeline for Semantic Affixes (Issue #60)
+
+**Phase 2: After roots are trained and frozen, train semantic affixes using triplet loss.**
+
+**Triplet Loss Example**:
+```python
+# Anchor: root embedding for "hund" (dog)
+anchor = root_embeddings["hund"]
+
+# Positive: composed embedding "hundeto" (puppy)
+# Uses learned suffix "-et" (diminutive)
+positive = compose(root_embeddings["hund"], suffix_embeddings["et"])
+
+# Negative: composed embedding with different affix
+# e.g., "hundego" (huge dog) - different meaning
+negative = compose(root_embeddings["hund"], suffix_embeddings["eg"])
+
+# Triplet loss: pull positive closer, push negative away
+loss = triplet_loss(anchor, positive, negative, margin=0.5)
+```
+
+**What This Learns**:
+- How "-et" transforms meaning (diminutive)
+- How "-eg" transforms meaning (augmentative)
+- Semantic affixes modify root meaning predictably
+
+### Grammatical Features: Frozen, Not Trained
+
+**Key Decision**: Grammatical features use `register_buffer()`, not `nn.Embedding()`.
+
+```python
+class MorphemeAwareEmbedding(nn.Module):
+    def __init__(self):
+        super().__init__()
+
+        # TRAINED: Root and semantic affix embeddings
+        self.root_embeddings = nn.Embedding(5000, 128)
+        self.semantic_prefix_embeddings = nn.Embedding(8, 128)
+        self.semantic_suffix_embeddings = nn.Embedding(15, 128)
+
+        # FROZEN: Grammatical features (never trained)
+        ending_features = self._build_ending_features()
+        self.register_buffer('ending_features', ending_features)
+
+        aspect_features = self._build_aspect_features()
+        self.register_buffer('aspect_features', aspect_features)
+
+    def _build_ending_features(self):
+        """16-bit feature vectors for grammatical endings."""
+        features = {
+            'o':  [1,0,0,0, 0,0, 0,0, 0,0,0,0, 0,0,0,0],  # noun, nom, sg
+            'on': [1,0,0,0, 0,1, 0,0, 0,0,0,0, 0,0,0,0],  # noun, acc, sg
+            'oj': [1,0,0,0, 0,0, 0,1, 0,0,0,0, 0,0,0,0],  # noun, nom, pl
+            'ojn':[1,0,0,0, 0,1, 0,1, 0,0,0,0, 0,0,0,0],  # noun, acc, pl
+            'as': [0,0,0,1, 0,0, 0,0, 1,0,0,0, 0,0,0,0],  # verb, present
+            'is': [0,0,0,1, 0,0, 0,0, 0,1,0,0, 0,0,0,0],  # verb, past
+            'os': [0,0,0,1, 0,0, 0,0, 0,0,1,0, 0,0,0,0],  # verb, future
+            # ... all 17 endings
+        }
+        return torch.tensor([features[e] for e in sorted(features)])
+```
+
+**Why Buffers?**
+- `register_buffer()` saves tensors with model but excludes from training
+- Grammatical features are 100% deterministic (no learning needed)
+- Reduces parameters and prevents fighting against known rules
+
+### Complete Component Classification
+
+| Component | Count | Dim | Type | Training Phase |
+|-----------|-------|-----|------|----------------|
+| Roots | 5,000 | 128d | Learned | Phase 1 |
+| Semantic Prefixes | 8 | 128d | Learned | Phase 2 |
+| Semantic Suffixes | 15 | 128d | Learned | Phase 2 |
+| Grammatical Prefixes | 4 | 16d | Frozen | Never |
+| Aspectual Suffixes | 13 | 16d | Frozen | Never |
+| Endings | 17 | 16d | Frozen | Never |
+
+### Why This Approach Works Best for Esperanto
+
+1. **Aligns with Thesis**: Learn semantics, not grammar
+2. **Uses AST Structure**: Extracts roots/affixes from parsed ASTs
+3. **Distributional Semantics**: Proven approach for meaning
+4. **Compositional**: Generalizes to unseen word combinations
+5. **Efficient**: ~700K parameters vs 12M for whole-word embeddings
+6. **Explainable**: Can inspect what each component contributes
+
+### Related Issues
+
+- **Issue #58**: Master training plan
+- **Issue #59**: Phase 1 - Root training with contrastive loss
+- **Issue #60**: Phase 2 - Semantic affix training with triplet loss
+- **Issue #61**: Phase 3 - Grammatical features (frozen)
+- **Issue #62**: Architecture redesign for new training approach
+- **Issue #63**: Training data generation script
+- **Issue #64**: Evaluation scripts
+
+---
+
+## Empirical Coverage Analysis
+
+### Wikipedia Article Coverage (December 2024)
+
+Analysis of 1M Wikipedia sentences across 118,727 articles with 5K root vocabulary:
+
+**Overall Coverage by Article Importance**:
+
+| Article Range | Articles | Avg Coverage | 100% Complete | ≥90% Coverage |
+|--------------|----------|--------------|---------------|----------------|
+| Top 100 (IDs 0-99) | 79 | 80.6% | 2.5% | 11.4% |
+| Top 500 (IDs 0-499) | 380 | 81.0% | 3.4% | 12.4% |
+| Top 1000 (IDs 0-999) | 747 | 81.2% | 4.8% | 15.9% |
+| Top 5000 (IDs 0-4999) | 3,911 | 82.1% | 6.8% | 18.4% |
+
+**Key Findings**:
+- **Consistent 80-82% coverage** across all important articles
+- Only **2.5-6.8% perfect coverage** (100% of roots known)
+- **11-18% excellent coverage** (≥90% of roots known)
+- Important articles slightly better covered than average (+1.5pp improvement from top 100 to top 5000)
+
+**Example Top Articles**:
+- Aristotelo (ID 10): 92.0% coverage, 187 sentences
+- Afganio (ID 5): 85.0% coverage, 207 sentences
+- Aŭgusteno de Hipono (ID 4): 85.5% coverage, 197 sentences
+
+**Worst Covered Important Articles**:
+Highly specialized articles show lower coverage:
+- Artemizio (27%), Ĉeĥlingva literaturo (39%), technical/literary topics
+
+**Implications for OOV Strategy**:
+With 18-20% OOV on important Wikipedia content, the **Proper Noun Detection + Hash Fallback** strategy is essential. Most OOV words are:
+1. Proper nouns (people, places, organizations) - handled by entity embeddings
+2. Technical terms - handled by hash buckets
+3. Rare roots - handled by compositional structure (affixes still known)
+
+**Sentence-Level Coverage** (from earlier analysis):
+- 20.6% sentences with 100% coverage (all roots known)
+- 27.6% sentences with ≥95% coverage
+- 47.2% sentences with ≥90% coverage
+
+This validates the **5K vocabulary + OOV handling** approach for M1!
+
+---

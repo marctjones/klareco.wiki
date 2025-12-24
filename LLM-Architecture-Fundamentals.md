@@ -393,3 +393,18 @@ With larger reasoning core (6 layers, 1024 hidden): **~20M params**
 - **The Illustrated Transformer**: https://jalammar.github.io/illustrated-transformer/
 - **BERT Paper Summary**: https://jalammar.github.io/illustrated-bert/
 - **PyTorch Geometric** (for graph attention): https://pytorch-geometric.readthedocs.io/
+
+---
+
+## Related Documentation
+
+- [[Semantic-Learning-Approaches]] - Survey of how AI learns meaning
+- [[Neuro-Symbolic-Architecture]] - Klareco's hybrid architecture
+- [[Deterministic-vs-Learned-Boundaries]] - What to hardcode vs learn
+- [[Compositional-Embeddings]] - Root + affix embedding design
+- [[Embedding-Training-Strategies]] - Training approach comparison
+- [[Klareco-vs-Traditional-LLMs]] - Detailed comparison
+
+---
+
+*Last updated: December 2024*
