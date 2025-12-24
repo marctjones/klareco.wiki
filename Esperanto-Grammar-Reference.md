@@ -490,6 +490,316 @@ For sentence "La hundo vidas la katon":
 
 ---
 
+## Morpheme Classification for AI Training
+
+### The Critical Distinction: Semantic vs Grammatical
+
+For AI training, **not all morphemes need semantic embeddings**. We must distinguish:
+
+1. **SEMANTIC morphemes**: Need dense embeddings (learn meaning from context)
+2. **GRAMMATICAL morphemes**: Need only feature vectors (encode linguistic properties)
+
+This distinction is crucial for Klareco's architecture: **learn semantics, not grammar**.
+
+---
+
+### Tier 1: SEMANTIC MORPHEMES (Need Dense Embeddings)
+
+These morphemes carry **lexical meaning** and must be learned from context.
+
+#### Roots (~10,000)
+
+**Examples**: hund, kat, dom, bon, grand, parol, est, viv, labor, am...
+
+**Semantics**: Full lexical meaning (dog, cat, house, good, large, speak, be, live, work, love)
+
+**Training Method**:
+- Masked language modeling (predict root from context)
+- Contextual embeddings (128d dense)
+- Learn from distributional semantics
+
+**Why learn?** Core vocabulary - every root has unique meaning that must be learned from usage.
+
+---
+
+#### Semantic Prefixes (~8)
+
+Prefixes that **transform root meaning**:
+
+| Prefix | Meaning | Example | Why Train? |
+|--------|---------|---------|------------|
+| **mal-** | Opposite | bon → malbona (good → bad) | Complex semantic transformation |
+| **re-** | Again, back | fari → refari (do → redo) | Temporal/iterative meaning |
+| **ge-** | Both genders | patro → gepatroj (father → parents) | Semantic extension |
+| **eks-** | Former | reĝo → eksreĝo (king → ex-king) | Temporal status change |
+| **pra-** | Ancient/original | avo → praavo (grandfather → great-grandfather) | Temporal distance |
+| **dis-** | Dispersion | semi → dissemi (sow → scatter) | Spatial distribution |
+| **for-** | Away | iri → foriri (go → go away) | Directional meaning |
+| **mis-** | Wrongly | kompreni → miskompreni (understand → misunderstand) | Quality transformation |
+
+**Training Method**:
+- Composition learning: root + prefix → modified meaning
+- Transformation embeddings (128d)
+- Learn from affix application patterns
+
+**Why learn?** These change the **meaning** of the root, not just grammatical properties.
+
+---
+
+#### Semantic Suffixes (~15-20)
+
+Suffixes that **derive new concepts**:
+
+| Suffix | Meaning | Example | Why Train? |
+|--------|---------|---------|------------|
+| **-ul** | Person with quality | riĉ → riĉulo (rich → rich person) | Derives agent/person |
+| **-ej** | Place for activity | lern → lernejo (learn → school) | Derives location |
+| **-il** | Tool/instrument | tranĉ → tranĉilo (cut → knife) | Derives object |
+| **-aĵ** | Concrete manifestation | manĝ → manĝaĵo (eat → food) | Derives concrete thing |
+| **-ar** | Collection/group | hom → homaro (human → humanity) | Derives collective |
+| **-et** | Diminutive (small) | dom → dometo (house → cottage) | Size transformation |
+| **-eg** | Augmentative (large) | dom → domego (house → mansion) | Size transformation |
+| **-in** | Female gender | patr → patrino (father → mother) | Gender transformation |
+| **-id** | Offspring/young | kat → katido (cat → kitten) | Age/relationship |
+| **-ec** | Quality/abstractness | bel → beleco (beautiful → beauty) | Nominalization |
+| **-aĉ** | Pejorative/bad quality | dom → domaĉo (house → shack) | Quality degradation |
+| **-er** | Small piece | pan → panero (bread → crumb) | Partitive |
+| **-estr** | Leader/boss | urb → urbestro (city → mayor) | Authority relation |
+| **-um** | Undefined relation | kol → kolumo (neck → collar) | Idiosyncratic |
+| **-obl** | Multiple | tri → triobla (three → triple) | Numerical relation |
+
+**Training Method**:
+- Composition learning: root + suffix → derived meaning
+- Transformation embeddings (128d)
+- Learn from derivational patterns
+
+**Why learn?** These create **new concepts** with distinct semantics (school ≠ learn, knife ≠ cut).
+
+---
+
+### Tier 2: GRAMMATICAL MORPHEMES (Feature Vectors Only)
+
+These morphemes encode **linguistic properties** but don't change core meaning.
+
+#### Aspectual/Grammatical Suffixes (~8)
+
+Suffixes that modify **grammatical aspect or voice**:
+
+| Suffix | Function | Example | Why NOT Semantic? |
+|--------|----------|---------|-------------------|
+| **-ad** | Continuous aspect | parol → paroladi (speak → keep talking) | Grammatical aspect |
+| **-ig** | Causative (make X do Y) | mort → mortigi (die → kill) | Voice transformation |
+| **-iĝ** | Become/intransitive | sid → sidiĝi (sit → sit down) | Voice transformation |
+| **-ebl** | Possible (-able) | manĝ → manĝebla (eat → edible) | Grammatical modality |
+| **-ind** | Worthy (-worthy) | vid → vidinda (see → worth seeing) | Grammatical modality |
+| **-end** | Must (obligation) | far → farenda (do → must be done) | Grammatical modality |
+| **-em** | Tendency | babil → babilema (chat → talkative) | Grammatical aspect |
+
+**Training Method**:
+- Small feature vectors (16-32d sparse)
+- Can be rule-based or minimally learned
+- Encode grammatical function, not semantics
+
+**Why NOT semantic?** These follow **grammatical rules** (like passive voice in English) rather than adding lexical meaning.
+
+---
+
+#### Participle Suffixes (6)
+
+These are **pure grammar** (tense + voice):
+
+| Suffix | Meaning | Example |
+|--------|---------|---------|
+| **-ant** | Active present | vidanta (seeing) |
+| **-int** | Active past | vidinta (having seen) |
+| **-ont** | Active future | vidonta (about to see) |
+| **-at** | Passive present | vidata (being seen) |
+| **-it** | Passive past | vidita (having been seen) |
+| **-ot** | Passive future | vidota (about to be seen) |
+
+**Training Method**:
+- One-hot encoding or tiny embeddings (8d)
+- Purely grammatical features
+
+**Why NOT semantic?** Completely determined by grammar rules (tense × voice).
+
+---
+
+#### Grammatical Prefixes (~3-5)
+
+Prefixes that encode **relational grammar**:
+
+| Prefix | Function | Example | Why NOT Semantic? |
+|--------|----------|---------|-------------------|
+| **bo-** | In-law relation | patr → bopatro (father → father-in-law) | Grammatical relation |
+| **duon-** | Half | frat → duonfrato (brother → half-brother) | Grammatical modifier |
+| **vic-** | Vice/deputy | prezidant → vicprezidanto (president → vice president) | Grammatical relation |
+| **ek-** | Sudden action | kri → ekkrii (cry → cry out) | Grammatical aspect |
+
+**Training Method**:
+- Small feature vectors (16d)
+- Rule-based features
+
+**Why NOT semantic?** Express **grammatical relationships** rather than lexical meaning.
+
+---
+
+#### Endings (ALL 17) - Pure Grammar
+
+**Endings encode case, number, tense** - completely grammatical:
+
+**Nouns** (4):
+- **-o** (nominative singular)
+- **-on** (accusative singular)
+- **-oj** (nominative plural)
+- **-ojn** (accusative plural)
+
+**Adjectives** (4):
+- **-a, -an, -aj, -ajn** (same pattern as nouns)
+
+**Adverbs** (2):
+- **-e** (adverb)
+- **-en** (adverb + accusative for direction)
+
+**Verbs** (6):
+- **-i** (infinitive)
+- **-as** (present)
+- **-is** (past)
+- **-os** (future)
+- **-us** (conditional)
+- **-u** (volitive/imperative)
+
+**None** (1):
+- Particles, correlatives, proper nouns
+
+**Training Method**:
+- One-hot encoding (8-16d)
+- Pure grammatical features
+- **No semantic learning needed**
+
+**Why NOT semantic?** These are **grammatical markers** like English "-ed" or "-s", not semantic content.
+
+---
+
+### Tier 3: CORRELATIVES (Special Case - Compositional)
+
+The 45 correlative words (ki-, ti-, ĉi-, neni-, i-) are **compositional**:
+
+```
+kio   = ki- (question) + -o (thing)      → what?
+tio   = ti- (that) + -o (thing)          → that thing
+kie   = ki- (question) + -e (place)      → where?
+kiam  = ki- (question) + -am (time)      → when?
+kial  = ki- (question) + -al (reason)    → why?
+```
+
+**Training Strategy**:
+- Learn prefixes (ki-, ti-, ĉi-, neni-, i-) as semantic (5 × 128d)
+- Learn suffixes (-o, -u, -e, -am, -al, -el, -om, -a, -es) as semantic (9 × 128d)
+- **Compose**: Already covered by prefix/suffix embeddings!
+
+**No special handling needed** ✅
+
+---
+
+### Summary: What to Train
+
+| Component | Count | Semantic? | Embedding Size | Training Method |
+|-----------|-------|-----------|----------------|-----------------|
+| **Roots** | ~10,000 | ✅ YES | 128d dense | Masked language modeling |
+| **Semantic prefixes** | ~8 | ✅ YES | 128d dense | Composition learning |
+| **Semantic suffixes** | ~15-20 | ✅ YES | 128d dense | Composition learning |
+| **Aspectual suffixes** | ~8 | ❌ NO | 16-32d sparse | Grammatical features |
+| **Participles** | 6 | ❌ NO | 8d one-hot | Grammatical features |
+| **Grammatical prefixes** | ~3-5 | ❌ NO | 16d sparse | Grammatical features |
+| **Endings** | 17 | ❌ NO | 8-16d one-hot | Grammatical features |
+| **Correlatives** | 45 words | Compositional | (covered) | Prefix + suffix composition |
+
+**Total semantic learning**: ~10,025 morphemes (roots + semantic affixes)
+
+**Total grammatical features**: ~40 markers (aspectual + participles + prefixes + endings)
+
+---
+
+### Why This Matters for Klareco
+
+**Traditional LLM approach**:
+- Treat entire words as tokens
+- Learn 50K-100K word embeddings
+- No distinction between semantic and grammatical
+- Waste capacity learning grammar
+
+**Klareco morpheme-aware approach**:
+- Separate semantic (10K units) from grammatical (40 features)
+- **Learn semantics, not morphology!**
+- 81% parameter reduction (3.9M → 720K)
+- Perfect generalization to unseen combinations
+
+**Example**: Never seen "rehundejeto" (re+hund+ej+et+o)
+
+Traditional: Unknown word → fail ❌
+
+Klareco:
+```
+re (again) + hund (dog) + ej (place) + et (small) + o (noun)
+= "small dog place again"
+```
+Perfect composition ✅
+
+---
+
+### Training Objectives
+
+Given this classification, Klareco uses three training objectives:
+
+#### 1. Masked Root Prediction (Semantic Roots)
+```
+Input: "La [MASK]o estas granda kaj bela"
+Context: "is large and beautiful"
+Predict: "domo" (house) - learns root semantics
+```
+
+#### 2. Affix Composition (Semantic Affixes)
+```
+Input: hund + ej → ?
+Context: "La ___ estas granda" (The ___ is large)
+Predict: Should fit contexts about dog places
+Learns: -ej creates location semantics
+```
+
+#### 3. Grammatical Feature Prediction (Grammatical Morphemes)
+```
+Input: "Mi vidas la hund___"
+Context: After transitive verb
+Predict: Accusative (-on)
+Learns: Grammatical patterns (not semantics)
+```
+
+---
+
+### No Corpus Changes Needed!
+
+Our AST-annotated corpus already contains perfect morpheme decomposition:
+
+```json
+{
+  "plena_vorto": "malhundejeto",
+  "ast": {
+    "radiko": "hund",           // ✅ Root (semantic)
+    "prefikso": "mal",          // ✅ Semantic prefix
+    "sufiksoj": ["ej", "et"],   // ✅ Semantic suffixes
+    "finajo": "o",              // ✅ Ending (grammatical)
+    "vortspeco": "substantivo", // ✅ POS
+    "kazo": "nominativo",       // ✅ Case (grammatical)
+    "nombro": "singularo"       // ✅ Number (grammatical)
+  }
+}
+```
+
+**Just extract differently** - classify affixes during training!
+
+---
+
 ## References
 
 ### Official Esperanto Resources

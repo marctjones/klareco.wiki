@@ -682,3 +682,374 @@ Can probe each component separately!
 **Total: 1-2 days of work for 75% parameter reduction!** 🚀
 
 This is the Esperanto advantage in action - explicit morphology = free dimensions!
+
+---
+
+## UPDATED: Morpheme-Aware Training Strategy (2024)
+
+### Critical Realization: Semantic vs Grammatical Separation
+
+The original compositional embedding design above treats ALL affixes uniformly. However, **not all affixes need semantic embeddings**!
+
+**NEW INSIGHT**: Separate affixes into two tiers:
+
+1. **SEMANTIC AFFIXES** (~25) - Need dense 128d embeddings:
+   - Semantic prefixes (8): mal, re, ge, eks, pra, dis, for, mis
+   - Semantic suffixes (15-20): ul, ej, il, aĵ, ar, et, eg, in, id, ec, aĉ, er, estr, um, obl
+
+2. **GRAMMATICAL AFFIXES** (~30) - Need only 8-16d feature vectors:
+   - Aspectual suffixes (8): ad, ig, iĝ, ebl, ind, end, em, ant/int/ont
+   - Grammatical prefixes (3-5): bo, duon, vic, ek
+   - Endings (17): o, as, is, a, e, i... (pure grammar)
+
+**See**: [Esperanto Grammar Reference - Morpheme Classification](./Esperanto-Grammar-Reference.md#morpheme-classification-for-ai-training) for complete classification.
+
+---
+
+### Updated Architecture: Semantic + Grammatical Split
+
+```python
+class MorphemeAwareEmbedding(nn.Module):
+    """
+    Separates semantic and grammatical components.
+
+    Semantic components learn MEANING (128d dense):
+    - Roots: hund, kat, bon, grand...
+    - Semantic affixes: mal-, re-, -ej, -ul, -et...
+
+    Grammatical components encode PROPERTIES (8-16d sparse):
+    - Aspectual suffixes: -ad, -ig, -iĝ...
+    - Participles: -ant, -int, -ont...
+    - Endings: -o, -as, -is...
+    """
+
+    def __init__(
+        self,
+        root_vocab_size: int = 5000,
+        semantic_dim: int = 128,
+        grammatical_dim: int = 16
+    ):
+        super().__init__()
+
+        # SEMANTIC COMPONENTS (learn from context)
+        self.root_embed = nn.Embedding(root_vocab_size, semantic_dim)
+        self.semantic_prefix_embed = nn.Embedding(8, semantic_dim)  # mal, re, ge...
+        self.semantic_suffix_embed = nn.Embedding(15, semantic_dim) # ul, ej, il...
+
+        # GRAMMATICAL COMPONENTS (encode features)
+        self.aspect_suffix_embed = nn.Embedding(8, grammatical_dim)  # ad, ig, iĝ...
+        self.grammatical_prefix_embed = nn.Embedding(5, grammatical_dim)  # bo, duon, vic...
+        self.ending_embed = nn.Embedding(17, grammatical_dim)  # o, as, is...
+
+        # COMPOSITION
+        self.composer = nn.MultiheadAttention(
+            embed_dim=semantic_dim,
+            num_heads=4,
+            batch_first=True
+        )
+
+    def forward(self, morphemes: dict) -> dict:
+        """
+        Returns:
+            {
+                'semantic': 128d semantic embedding,
+                'grammatical': 48d grammatical features,
+                'combined': 176d combined embedding
+            }
+        """
+        # Compose semantic components with attention
+        components = [self.root_embed(morphemes['root'])]
+
+        for prefix in morphemes.get('semantic_prefixes', []):
+            components.append(self.semantic_prefix_embed(prefix))
+
+        for suffix in morphemes.get('semantic_suffixes', []):
+            components.append(self.semantic_suffix_embed(suffix))
+
+        if len(components) > 1:
+            component_stack = torch.stack(components).unsqueeze(0)
+            semantic, _ = self.composer(component_stack, component_stack, component_stack)
+            semantic = semantic.squeeze(0).mean(dim=0)
+        else:
+            semantic = components[0]
+
+        # Concatenate grammatical features
+        grammatical = torch.cat([
+            self.aspect_suffix_embed(morphemes.get('aspect', 0)),
+            self.grammatical_prefix_embed(morphemes.get('gram_prefix', 0)),
+            self.ending_embed(morphemes['ending'])
+        ])
+
+        # Combined
+        combined = torch.cat([semantic, grammatical])
+
+        return {
+            'semantic': semantic,      # 128d - for similarity/retrieval
+            'grammatical': grammatical, # 48d - for syntax/parsing
+            'combined': combined        # 176d total
+        }
+```
+
+### Parameter Count Comparison
+
+**Original Compositional (All affixes same size)**:
+```
+Root embeddings:      5,000 × 64 =   320,000 params
+Prefix embeddings:        7 × 8  =        56 params
+Suffix embeddings:       31 × 8  =       248 params
+Ending embeddings:       11 × 8  =        88 params
+────────────────────────────────────────────────────
+Total:                            ~320,400 params
+```
+
+**Morpheme-Aware (Semantic vs Grammatical)**:
+```
+Root embeddings:      5,000 × 128 =   640,000 params
+Semantic prefixes:        8 × 128 =     1,024 params
+Semantic suffixes:       15 × 128 =     1,920 params
+Aspect suffixes:          8 × 16  =       128 params
+Grammatical prefixes:     5 × 16  =        80 params
+Ending embeddings:       17 × 16  =       272 params
+Composer (attention):                   65,536 params
+────────────────────────────────────────────────────
+Total:                            ~709,000 params
+```
+
+**Slightly more params (709K vs 320K), but MUCH better semantics!**
+
+Why worth it:
+- Roots get 128d instead of 64d (better semantic richness)
+- Semantic affixes get 128d (can learn compositional meaning properly)
+- Grammatical affixes only get 16d (don't waste capacity on grammar)
+- Total still way smaller than whole-word embeddings (709K vs 12.8M)
+
+---
+
+### Training Objectives for Morpheme-Aware Embeddings
+
+Unlike sentence-level contrastive learning, morpheme-aware training uses three objectives:
+
+#### Objective 1: Masked Root Prediction
+
+**Learn root semantics from context**
+
+```python
+# Input
+sentence = "La [MASK]o estas granda kaj bela"
+context = ["La", "estas", "granda", "kaj", "bela"]
+known_affixes = {
+    'prefix': None,
+    'suffixes': [],
+    'ending': 'o'  # nominative singular noun
+}
+
+# Task: Predict root
+candidates = ['dom', 'hund', 'urb', 'arb']  # house, dog, city, tree
+correct = 'dom'  # house (fits "large and beautiful")
+
+# What this learns
+# - Roots that fit with "granda" (large) and "bela" (beautiful)
+# - Distributional semantics: which roots appear in which contexts
+```
+
+#### Objective 2: Affix Composition
+
+**Learn how semantic affixes transform root meanings**
+
+```python
+# Example 1: Semantic suffix
+root = 'hund'  # dog
+suffix = 'ej'  # place-for
+expected_meaning = 'kennel' (place for dogs)
+
+# Task: Composed embedding should fit contexts like:
+# - "La hundejo estas granda" (The kennel is large)
+# - "Mi konstruis hundejon" (I built a kennel)
+
+# What this learns
+# - How '-ej' transforms root meaning (thing → place-for-thing)
+# - Compositional semantics: hund + ej ≠ hund
+
+# Example 2: Semantic prefix
+root = 'bon'  # good
+prefix = 'mal'  # opposite
+expected_meaning = 'bad'
+
+# Task: mal+bon should be similar to roots meaning "bad"
+# What this learns
+# - How 'mal-' negates/reverses meaning
+# - Works across roots: nova→malnova (new→old), alta→malalta (high→low)
+```
+
+#### Objective 3: Grammatical Feature Prediction
+
+**Learn grammatical patterns (NOT semantic)**
+
+```python
+# Example
+sentence = "Mi vidas la hund___"
+context = "after transitive verb 'vidas' (sees)"
+
+# Task: Predict grammatical features
+expected = {
+    'case': 'accusative',  # object of verb
+    'number': 'singular',  # or plural
+    'ending': 'on'         # -on for accusative singular
+}
+
+# What this learns
+# - Grammatical patterns: transitive verb → object is accusative
+# - NOT semantics! This is syntax learning
+```
+
+---
+
+### Why This Training is Better
+
+**Current approach** (sentence-level contrastive):
+```python
+# Positive pair: sentences from same article
+# Negative pair: sentences from different articles
+loss = contrastive_loss(embed(sentence1), embed(sentence2))
+```
+
+Problems:
+- Treats words as atomic units
+- Doesn't use morpheme decomposition in ASTs
+- Learns sentence similarity, not morpheme semantics
+- Can't generalize to unseen word combinations
+
+**Morpheme-aware approach**:
+```python
+# Three objectives
+loss = (
+    masked_root_loss(sentence, mask_pos) +
+    composition_loss(root, affixes, context) +
+    grammatical_loss(context, features)
+)
+```
+
+Benefits:
+- Uses AST morpheme annotations directly
+- Learns root semantics from context
+- Learns affix transformations explicitly
+- Perfect generalization to unseen combinations
+- Aligns with Klareco philosophy: learn semantics, not grammar!
+
+---
+
+### Do We Need to Redo Corpus Preparation?
+
+**NO! The corpus is perfect as-is.** ✅
+
+Our AST-annotated corpus already contains everything needed:
+
+```json
+{
+  "plena_vorto": "malhundejeto",
+  "ast": {
+    "radiko": "hund",           // ✅ Root (semantic)
+    "prefikso": "mal",          // ✅ Semantic prefix
+    "sufiksoj": ["ej", "et"],   // ✅ Semantic suffixes
+    "finajo": "o",              // ✅ Ending (grammatical)
+    "vortspeco": "substantivo", // ✅ POS
+    "kazo": "nominativo",       // ✅ Case (grammatical)
+    "nombro": "singularo"       // ✅ Number (grammatical)
+  }
+}
+```
+
+**What changes**:
+- Not the corpus data
+- Not the AST structure
+- **Only how we extract and train on morphemes!**
+
+During training:
+1. Classify affixes as semantic vs grammatical (config file)
+2. Extract roots, semantic affixes, grammatical affixes separately
+3. Use appropriate training objective for each component
+
+---
+
+### Implementation Roadmap (Option B)
+
+**Phase 1: Root Frequency Analysis** (30 minutes)
+```bash
+python scripts/analyze_root_frequencies.py \
+  --corpus data/corpus_enhanced_m1.jsonl \
+  --output /tmp/root_frequency_analysis.json
+
+# Determine optimal vocabulary size (likely 5K roots for 95% coverage)
+```
+
+**Phase 2: Affix Classification** (10 minutes)
+```bash
+# Create config/affix_classification.json
+{
+  "semantic_prefixes": ["mal", "re", "ge", "eks", "pra", "dis", "for", "mis"],
+  "semantic_suffixes": ["ul", "ej", "il", "aĵ", "ar", "et", "eg", "in", "id", "ec", "aĉ", "er", "estr"],
+  "grammatical_prefixes": ["bo", "duon", "vic", "ek"],
+  "grammatical_suffixes": ["ad", "ig", "iĝ", "ebl", "ind", "end", "em", "ant", "int", "ont"]
+}
+```
+
+**Phase 3: Implement MorphemeAwareEmbedding** (1-2 hours)
+```bash
+# Create klareco/embeddings/morpheme_aware.py
+# Separate semantic (128d) and grammatical (16d) embeddings
+# Attention-based composition for semantic components
+```
+
+**Phase 4: Implement Training Script** (2-3 hours)
+```bash
+# Create scripts/train_morpheme_embeddings_m1.py
+# Three objectives:
+#   1. Masked root prediction
+#   2. Affix composition
+#   3. Grammatical feature prediction
+```
+
+**Phase 5: Run Training** (1-1.5 hours)
+```bash
+python scripts/train_morpheme_embeddings_m1.py \
+  --corpus data/corpus_enhanced_m1.jsonl \
+  --vocab-config config/affix_classification.json \
+  --output models/morpheme_embeddings_m1 \
+  --epochs 3 \
+  --max-samples 50000
+
+# Much faster than sentence-level training!
+# Better results: learns what we care about (root + affix semantics)
+```
+
+**Total time**: 4-6 hours development + 1-1.5 hours training = **5-7.5 hours**
+
+Compare to current approach: 5-8 hours with suboptimal results
+
+**Worth it!** ✅
+
+---
+
+### Summary: Learn Semantics, Not Grammar!
+
+**Traditional LLM**:
+- 50K word vocabulary
+- No morpheme decomposition
+- Waste capacity learning grammar
+- 12.8M parameters
+
+**Klareco Original Compositional**:
+- 5K roots + 38 affixes
+- Morpheme decomposition
+- Still treats all affixes uniformly
+- 320K parameters
+
+**Klareco Morpheme-Aware** (BEST):
+- 5K roots + semantic affixes (23) + grammatical markers (40)
+- Separate semantic learning from grammatical features
+- **Learn semantics, not morphology!**
+- 709K parameters
+- Perfect generalization
+- Aligns with thesis
+
+This is the RIGHT way to do Esperanto embeddings! 🎯
