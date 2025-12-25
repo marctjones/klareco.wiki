@@ -8,9 +8,14 @@
 
 ## Executive Summary
 
-Traditional embedding training uses **statistical patterns** (co-occurrence, next-token prediction). Klareco can do better by using **definitional semantics** from authoritative sources.
+Traditional embedding training uses **statistical patterns** (co-occurrence, next-token prediction). Klareco uses **definitional semantics** from authoritative sources, trained purely in Esperanto.
 
-**Key Insight**: The Fundamento de Esperanto provides supervised semantic labels for ~2,600 roots in 5 languages. This is not just training data - it's **ground truth**.
+**Key Insight**: We train root embeddings using a strict authority hierarchy:
+1. **Fundamento's Universala Vortaro** (highest) - Definitional ground truth for ~2,600 roots
+2. **Plena Vortaro definitions** (next) - Rich Esperanto→Esperanto semantic relationships (~15K entries)
+3. **Corpus co-occurrence** (lowest) - Refinement from usage patterns
+
+**Why Pure Esperanto**: Cross-lingual embedding borrowing (e.g., initializing from English word2vec) would contaminate our embeddings with foreign grammar patterns. Since Klareco handles grammar deterministically, we want embeddings that encode *only semantic meaning*.
 
 ---
 
@@ -44,13 +49,15 @@ Corpus → Contrastive refinement → Final embeddings
 
 ## Training Phases
 
-### Phase 0: Fundamento Bootstrap (Priority: HIGHEST)
+### Phase 0: Fundamento Semantic Grounding (Priority: HIGHEST)
 
-**Goal**: Extract structured data from Fundamento and initialize embeddings with semantic anchors.
+**Goal**: Use Universala Vortaro as **definitional semantic labels** for root embeddings.
+
+The Fundamento's Universala Vortaro contains ~2,600 roots with 5-language translations. This is **supervised semantic information** - we know what each root means by definition.
 
 #### 0.1 Parse Universala Vortaro
 
-Extract ~2,600 roots with 5-language translations:
+Extract structured vocabulary:
 
 ```python
 # Input: data/raw/fundamento/fundamento_de_esperanto.txt
@@ -67,25 +74,16 @@ Extract ~2,600 roots with 5-language translations:
         },
         "line_number": 5336,
         "category": "verb_root"
-    },
-    "bon": {
-        "translations": {
-            "fr": "bon",
-            "en": "good",
-            "de": "gut",
-            "ru": "хороший",
-            "pl": "dobry"
-        },
-        "line_number": 5420,
-        "category": "adjective_root"
     }
     // ... ~2,600 entries
 }
 ```
 
+**Training Use**: The 5-language translations serve as **semantic labels** (not for embedding borrowing). When 4/5 translations agree on a concept, that's the definitional meaning.
+
 #### 0.2 Parse Ekzercaro
 
-Extract Zamenhof's example sentences:
+Extract Zamenhof's curated example sentences:
 
 ```python
 # Input: Lines 2072-5295 of Fundamento
@@ -100,30 +98,78 @@ Extract Zamenhof's example sentences:
 }
 ```
 
-#### 0.3 Initialize Root Embeddings
-
-Use cross-lingual alignment to initialize:
-
-```python
-# Strategy: Use pre-trained English embeddings as semantic anchors
-
-for root, data in fundamento_roots.items():
-    english_translation = data["translations"]["en"]
-    initial_vector = english_embeddings[english_translation]
-    root_embeddings[root] = project_to_esperanto_space(initial_vector)
-```
-
-**Why this works**: English embeddings (e.g., from word2vec, GloVe) encode semantic relationships. By initializing Esperanto roots with their English translations' vectors, we inherit semantic structure.
+**Training Use**: Co-occurrence signal with highest weight. Zamenhof intentionally grouped roots in teaching contexts.
 
 **Issue**: #65 - Implement Fundamento vocabulary extraction
 
 ---
 
-### Phase 1: Affix Semantic Learning
+### Phase 1: Plena Vortaro Definition Training (Priority: HIGH)
+
+**Goal**: Build semantic relationships from Esperanto→Esperanto definitions.
+
+The Plena Vortaro contains ~15,000 entries with definitions *in Esperanto*. This provides rich semantic signal without any foreign language contamination.
+
+#### 1.1 Parse PV Definitions
+
+Extract definition roots for each entry:
+
+```python
+# Input: data/grammar/plena_vortaro.txt
+# Output: data/vocabularies/pv_definitions.json
+
+{
+    "hundo": {
+        "definition": "dommastrumata karnomanĝanto",
+        "definition_roots": ["dom", "mastr", "um", "karn", "manĝ"],
+        "related_entries": ["kato", "besto", "mamulo"]
+    },
+    "kato": {
+        "definition": "dommastrumata karnomanĝanto",
+        "definition_roots": ["dom", "mastr", "um", "karn", "manĝ"],
+        "related_entries": ["hundo", "besto", "mamulo"]
+    }
+}
+```
+
+#### 1.2 Definition-Based Similarity
+
+Roots with shared definition words should have similar embeddings:
+
+```python
+# "hundo" and "kato" both have definition roots:
+#   ["dom", "mastr", "um", "karn", "manĝ"]
+# → They should be close in embedding space
+
+def pv_similarity_loss(root_embeddings, pv_data):
+    for root, data in pv_data.items():
+        # Find other roots with overlapping definition words
+        definition_set = set(data["definition_roots"])
+        for other_root, other_data in pv_data.items():
+            if root != other_root:
+                other_def_set = set(other_data["definition_roots"])
+                overlap = len(definition_set & other_def_set)
+                if overlap > 0:
+                    # Higher overlap = should be more similar
+                    target_sim = overlap / max(len(definition_set), len(other_def_set))
+                    loss += similarity_loss(
+                        root_embeddings[root],
+                        root_embeddings[other_root],
+                        target_sim
+                    )
+```
+
+**Why this is powerful**: Words like "hundo" and "kato" may never co-occur in sentences, but their PV definitions share roots → they get similar embeddings.
+
+**Issue**: #66 - Implement PV definition parsing and training
+
+---
+
+### Phase 2: Affix Semantic Learning
 
 **Goal**: Learn how affixes transform root meanings.
 
-#### 1.1 Affix Transformation Training
+#### 2.1 Affix Transformation Training
 
 Esperanto affixes have **consistent semantic effects**:
 
@@ -147,15 +193,17 @@ Esperanto affixes have **consistent semantic effects**:
 loss = max(0, margin - sim(anchor, positive) + sim(anchor, negative))
 ```
 
-**Issue**: #66 - Implement affix transformation training
+**Issue**: #67 - Implement affix transformation training
 
 ---
 
-### Phase 2: Contrastive Corpus Refinement
+### Phase 3: Corpus Co-occurrence Refinement (Priority: LOW)
 
 **Goal**: Refine embeddings using corpus while respecting authority hierarchy.
 
-#### 2.1 Source-Weighted Contrastive Learning
+**Note**: This phase has lowest weight. Fundamento and PV provide the primary semantic signal; corpus adds usage-based refinement.
+
+#### 3.1 Source-Weighted Contrastive Learning
 
 Not all training examples are equal:
 
@@ -174,7 +222,7 @@ def weighted_contrastive_loss(anchor, positive, negatives, source):
     return weight * base_loss
 ```
 
-#### 2.2 Document-Level Similarity
+#### 3.2 Document-Level Similarity
 
 For Wikipedia, use article boundaries as semantic grouping:
 
@@ -185,15 +233,15 @@ For Wikipedia, use article boundaries as semantic grouping:
 # This captures topical coherence without explicit labels
 ```
 
-**Issue**: #67 - Implement weighted contrastive training
+**Issue**: #68 - Implement weighted contrastive training
 
 ---
 
-### Phase 3: Sentence Encoding
+### Phase 4: Sentence Encoding
 
 **Goal**: Build sentence embeddings from root embeddings.
 
-#### 3.1 Compositional Sentence Embedding
+#### 4.1 Compositional Sentence Embedding
 
 ```python
 def embed_sentence(ast, root_embeddings, affix_embeddings):
@@ -209,22 +257,22 @@ def embed_sentence(ast, root_embeddings, affix_embeddings):
     return pool_with_attention(word_embeddings, ast.structure)
 ```
 
-#### 3.2 AST-Aware Pooling
+#### 4.2 AST-Aware Pooling
 
 Use AST structure for informed pooling:
 - Subject/Object get higher weight than modifiers
 - Verbs carry core semantic content
 - Adjectives modify adjacent nouns
 
-**Issue**: #68 - Implement AST-aware sentence encoding
+**Issue**: #69 - Implement AST-aware sentence encoding
 
 ---
 
-### Phase 4: Evaluation
+### Phase 5: Evaluation
 
 **Goal**: Verify embeddings capture Esperanto semantics correctly.
 
-#### 4.1 Root Similarity Accuracy
+#### 5.1 Root Similarity Accuracy
 
 Test on known semantic relationships:
 
@@ -247,7 +295,7 @@ for root1, root2, expected in test_pairs:
     assert matches_expectation(sim, expected)
 ```
 
-#### 4.2 Affix Transformation Consistency
+#### 5.2 Affix Transformation Consistency
 
 Verify affixes work uniformly:
 
@@ -262,7 +310,7 @@ for root in ["bona", "granda", "varma", "facila"]:
 assert pairwise_similarity(mal_vectors) > 0.8
 ```
 
-#### 4.3 Retrieval Quality
+#### 5.3 Retrieval Quality
 
 Test on Q&A pairs:
 
@@ -275,7 +323,7 @@ retrieved = faiss_index.search(query_embedding, k=10)
 assert "Zamenhof" in [r.text for r in retrieved[:3]]
 ```
 
-**Issue**: #69 - Implement embedding evaluation suite
+**Issue**: #70 - Implement embedding evaluation suite
 
 ---
 
@@ -307,23 +355,28 @@ assert "Zamenhof" in [r.text for r in retrieved[:3]]
 ## Implementation Order
 
 ```
-Week 1-2: Phase 0 (Fundamento Bootstrap)
-├── Issue #65: Extract Fundamento vocabulary
-├── Issue #70: Parse Ekzercaro sentences
-└── Issue #71: Initialize embeddings from translations
+Phase 0: Fundamento Semantic Grounding (HIGHEST PRIORITY)
+├── Issue #65: Extract Fundamento vocabulary (UV + Ekzercaro)
+└── Parse 5-language translations as semantic labels
 
-Week 3-4: Phase 1 (Affix Learning)
-├── Issue #66: Affix transformation training
-└── Issue #72: Evaluate affix consistency
+Phase 1: Plena Vortaro Definitions (HIGH PRIORITY)
+├── Issue #66: Parse PV definitions
+└── Build definition-based similarity graph
 
-Week 5-6: Phase 2 (Corpus Refinement)
-├── Issue #67: Weighted contrastive training
-└── Issue #73: Document-level similarity
+Phase 2: Affix Learning
+└── Issue #67: Affix transformation training
 
-Week 7-8: Phase 3-4 (Sentence Encoding + Eval)
-├── Issue #68: AST-aware sentence encoding
-└── Issue #69: Evaluation suite
+Phase 3: Corpus Refinement (LOW PRIORITY)
+└── Issue #68: Weighted contrastive training on corpus
+
+Phase 4: Sentence Encoding
+└── Issue #69: AST-aware sentence encoding
+
+Phase 5: Evaluation
+└── Issue #70: Evaluation suite
 ```
+
+**Key Insight**: The first two phases (Fundamento + PV) provide the primary semantic signal. Corpus training (Phase 3) is refinement only.
 
 ---
 
@@ -331,12 +384,13 @@ Week 7-8: Phase 3-4 (Sentence Encoding + Eval)
 
 | Aspect | Previous (MLM/Contrastive) | Fundamento-Centered |
 |--------|---------------------------|---------------------|
-| Initialization | Random | Cross-lingual from translations |
+| Initialization | Random | PV definition relationships |
 | Primary signal | Corpus statistics | Definitional semantics |
 | Grammar handling | Learned (wasteful) | Deterministic (0 params) |
-| Authority weighting | None | Source-tiered |
+| Authority weighting | None | Fundamento → PV → corpus |
 | Affix learning | Implicit | Explicit transformation |
 | Evaluation | Corpus metrics | Semantic correctness |
+| Foreign language | Cross-lingual borrowing | Pure Esperanto only |
 
 ---
 
@@ -351,9 +405,21 @@ Week 7-8: Phase 3-4 (Sentence Encoding + Eval)
 
 ## GitHub Issues
 
-This plan supersedes the previous training approach. See:
-- Epic: Fundamento-Centered Training (#TBD)
-- Closes: #57, #58, #59, #60, #61, #62, #63, #64
+This plan supersedes the previous training approach.
+
+**Epic**: #65 - Fundamento-Centered Training
+
+**Phase Issues**:
+- Phase 0: #66 (UV parsing), #67 (Ekzercaro parsing)
+- Phase 1: #73 (PV definitions)
+- Phase 2: #69 (Affix training)
+- Phase 3: #70 (Corpus refinement)
+- Phase 4: #71 (Sentence encoding)
+- Phase 5: #72 (Evaluation)
+
+**Closed**: #68 (Cross-lingual initialization - rejected)
+
+**Supersedes**: #57, #58, #59, #60, #61, #62, #63, #64
 
 ---
 
