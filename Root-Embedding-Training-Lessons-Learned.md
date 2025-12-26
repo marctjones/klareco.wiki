@@ -192,6 +192,9 @@ These issues require parser changes and must be addressed before reparsing the c
 5. **Numbers are content words**, not function words
 6. **Compound semantics are emergent**, not additive
 7. **Negation requires architectural support**, not just training changes
+8. **Grammatical features have semantic content** - detect deterministically, learn effect (#101)
+9. **Staged pipeline training** - freeze each stage before training next (#106)
+10. **AST as "thought"** - models read/write to designated AST slots for interpretability
 
 ## Related Pages
 
@@ -199,3 +202,6 @@ These issues require parser changes and must be addressed before reparsing the c
 - [[Fundamento-Centered-Training]]
 - [[Compositional-Embeddings]]
 - [[Deterministic-vs-Learned-Boundaries]]
+- [[Grammatical-Features-Semantic-Audit]] - Which grammar has semantics
+- Issue #106 - AST Enrichment Pipeline
+- Issue #107 - AST Thought Visualizer

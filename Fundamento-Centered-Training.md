@@ -402,6 +402,10 @@ Phase 5: Evaluation
 - [[Authoritative-Esperanto-Texts]] - All training sources ranked
 - [[Embedding-Training-Strategies]] - Comparison of approaches
 - [[Compositional-Embeddings]] - Architecture details
+- [[Grammatical-Features-Semantic-Audit]] - Which grammar has semantics
+- [[Root-Embedding-Training-Lessons-Learned]] - Training lessons from v2
+- Issue #106 - AST Enrichment Pipeline (staged model training)
+- Issue #107 - AST Thought Visualizer (interpretability demo)
 
 ---
 
