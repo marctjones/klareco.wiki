@@ -4,6 +4,8 @@
 **Audience**: Developers implementing the training pipeline
 **Purpose**: Define a training strategy that leverages Esperanto's authoritative texts
 
+> **Note**: This page describes the core training philosophy. For the comprehensive implementation plan incorporating lessons learned, see **`TRAINING_PLAN_V3.md`** in the repository and Issue #100.
+
 ---
 
 ## Executive Summary
