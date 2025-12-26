@@ -151,17 +151,37 @@ Currently excluded entirely. Could be handled compositionally like affixes.
 
 ## Open Issues for Future Work
 
+### High Priority (Parser/AST Changes Required)
+
+These issues require parser changes and must be addressed before reparsing the corpus (#86):
+
+| Issue | Description | Status |
+|-------|-------------|--------|
+| #76 | Correlative structure - decompose ki-/ti-/ĉi-/neni-/i- prefixes | Parser enhancement needed |
+| #78 | Negation handling - mark `negita` flag on verbs/sentences | **Implemented** in parser.py |
+| #80 | Compound word decomposition (vaporŝipo → vapor+ŝip) | Parser enhancement needed |
+| #84 | Participle tense/voice structure | Parser enhancement needed |
+| #85 | Parser artifacts in root extraction | Bug fixes needed |
+| #87 | Sentence type detection (question/command/statement) | Parser enhancement needed |
+| #88 | Elision handling (l', hund') for poetry | Parser enhancement needed |
+| #89 | Preposition 'por' not recognized | **Bug** - high priority |
+| #90 | Adverb root extraction incorrect (rapid→rap+id) | Bug fix needed |
+| #91 | Conditional mood shown as 'tempo' not 'modo' | Structural fix needed |
+
+### Medium Priority (Training Improvements)
+
 | Issue | Priority | Status |
 |-------|----------|--------|
-| #78 Negation handling | High | Needs parser investigation |
-| #80 Compound decomposition | High | Needs parser enhancement |
 | #77 Accusative case | Medium-High | Needs role-aware training |
-| #76 Correlative structure | Medium | Could compose like affixes |
 | #79 Affix semantics | Medium | Needs semantic grouping |
 | #81 Weak training signal | Medium | Needs paraphrase data |
 | #82 Antonym relationships | Medium | Needs mal- handling |
-| #84 Participle structure | Low | Nice to have |
-| #85 Parser artifacts | Low | Cleanup task |
+
+### Blocked
+
+| Issue | Blocked By |
+|-------|------------|
+| #86 Reparse corpus | All high-priority parser issues above |
 
 ## Key Takeaways
 
