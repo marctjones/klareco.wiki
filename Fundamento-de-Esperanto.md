@@ -186,6 +186,71 @@ For each Fundamento root, find corpus sentences using it:
 
 ---
 
+## Parser Protection: Fundamento Roots
+
+Many Fundamento roots happen to start or end with sequences that look like Esperanto affixes. The parser must protect these roots from being incorrectly split during morphological analysis.
+
+### Prefix-Protected Roots (83 roots)
+
+These roots start with sequences that look like prefixes but should NOT be decomposed:
+
+| Prefix Look-alike | Example Roots |
+|-------------------|---------------|
+| `bo-` (in-law) | bon (good), bord (shore), bot (boot), botel (bottle), bov (cow) |
+| `dis-` (scatter) | disk (disc), disput (dispute), displaci (displace), dispon (dispose) |
+| `ek-` (begin) | ekzamen (exam), ekzekut (execute), ekzempl (example), ekonomi (economy) |
+| `eks-` (former) | ekspres (express), eksplod (explode), eksperiment (experiment) |
+| `fi-` (shameful) | fil (son), fier (proud), figur (figure), fidel (faithful), fin (end) |
+| `for-` (away) | form (form), fort (strong), forg (forge) |
+| `mis-` (wrong) | mister (mystery) |
+| `pra-` (primal) | praktik (practice), prav (correct) |
+| `re-` (again) | region (region), reg (rule), rest (remain), respond (respond) |
+| `vic-` (vice) | vid (see), viktim (victim) |
+
+### Suffix-Protected Roots (294 roots)
+
+These roots end with sequences that look like suffixes but should NOT be decomposed:
+
+| Suffix Look-alike | Example Roots |
+|-------------------|---------------|
+| `-ad` (continuous) | salad (salad), nomad (nomad) |
+| `-aĵ` (thing) | bagaĵ (luggage), kuiraĵ (dish), mesaĝ (message) |
+| `-ar` (collection) | altar (altar), bazaar (bazaar), calendar (calendar) |
+| `-ec` (quality) | influ·ec (influence - not), sekret (secret) |
+| `-eg` (augmentative) | leg (read), neg (snow), seg (saw), norv·eg (Norwegian) |
+| `-ej` (place) | fej (fairy) |
+| `-em` (tendency) | problem (problem), sistem (system), poem (poem) |
+| `-er` (particle) | paper (paper), danger (danger), kurier (courier) |
+| `-estr` (leader) | ork·estr (orchestra conductor), majestr (majesty) |
+| `-et` (diminutive) | bilet (ticket), diet (diet), kabin·et (cabinet), poet (poet) |
+| `-id` (offspring) | guid (guide), fluid (fluid), rapid (fast) |
+| `-ig` (causative) | vestig (vestige), orig (origin), prodig (prodigal) |
+| `-iĝ` | refuĝ (refuge), gluĝ (gulp) |
+| `-il` (tool) | april (April), gentil (gentle), simil (similar), mobil (mobile) |
+| `-in` (feminine) | latin (Latin), basin (basin), marin (marine), machin (machine) |
+| `-ind` (worthy) | influ·ind (influence - not) |
+| `-ing` (holder) | pudding (pudding), ring (ring), viking (viking) |
+| `-ism` (doctrine) | organism (organism), optimism (optimism) |
+| `-ist` (practitioner) | artist (artist), baptist (baptist) |
+| `-uj` (container) | No common examples |
+| `-ul` (person) | formul (formula), insul (island), konsul (consul) |
+| `-um` (undefined) | album (album), forum (forum), museum (museum) |
+
+### Implementation
+
+The parser should:
+1. **Check Fundamento roots FIRST** before attempting affix extraction
+2. If a word matches a known Fundamento root + grammatical ending, keep the root intact
+3. Only attempt affix extraction if no matching Fundamento root is found
+
+See issues:
+- #134: Parser: Add Fundamento root protection
+- #132: Parser incorrectly splits known roots
+
+See test file: `tests/test_parser_fundamento.py`
+
+---
+
 ## Related Documentation
 
 - [[Authoritative-Esperanto-Texts]] - Overview of all canonical sources
@@ -195,4 +260,4 @@ For each Fundamento root, find corpus sentences using it:
 
 ---
 
-*Last updated: December 2024*
+*Last updated: December 2025*
