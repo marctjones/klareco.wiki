@@ -189,24 +189,23 @@ def check_grammar(ast: dict) -> bool:
     return is_valid
 ```
 
-#### Minimal Learning (500K-2M Parameters)
+#### Minimal Learning (713K Parameters) ✅ TRAINED
 
 **Compositional Embeddings** (klareco/embeddings/compositional.py)
 ```python
 class CompositionalEmbedding:
     """Learn semantic meaning of morphemes"""
-    root_embeddings: [10K × 64] = 640K params
-    prefix_embeddings: [61 × 8] = 488 params
-    suffix_embeddings: [38 × 8] = 304 params
+    root_embeddings: [11,121 × 64] = 712K params  # ✅ Trained
+    affix_embeddings: [43 × 32] = 1.4K params     # ✅ Trained (prefix + suffix)
     # Endings are deterministic (grammar features)
 
     def embed_word(self, word_ast: dict) -> Tensor:
-        # Compose: root + prefix + suffix + ending_features
-        return word_embedding  # 128d
+        # Compose: root + Σ(prefix × 0.3) + Σ(suffix × 0.2)
+        return word_embedding  # 128d (64d root + 32d affixes + 32d grammar)
 ```
-- ✅ Root meanings (semantic only - grammar from AST)
-- ✅ Prefix/suffix semantics (not grammar - that's in AST)
-- ⚠️ Compositional - generalizes to unseen combinations
+- ✅ Root meanings trained (synonym: 0.93, antonym: 0.83, hierarchy: 0.99)
+- ✅ Affix semantics trained (mal- reverses meaning correctly)
+- ✅ Compositional - generalizes to unseen combinations
 
 **AST Encoder** (klareco/models/tree_lstm.py)
 ```python
@@ -445,9 +444,15 @@ word_ast = {
 ### M1: Single-Turn Reasoning (Minimal Learning)
 
 **Learned Components**:
-1. **Root Embeddings** (640K params) - Already trained ✅
-2. **AST Encoder** (2M params) - Already trained ✅
-3. **Reasoning Core** (20-50M params) - **TO BUILD**
+1. **Root Embeddings** (712K params) - ✅ Trained (Dec 2025), validated 5/5 tests
+2. **Affix Embeddings** (1.4K params) - ✅ Trained (Dec 2025), mal- reversal works
+3. **AST Encoder** (2M params) - ⚠️ Needs refactor to use enriched ASTs
+4. **Reasoning Core** (20-50M params) - **TO BUILD**
+
+**Architecture Refactor Needed** (Issue #133):
+- Current Stage 1 outputs flat 128d vectors
+- Need to output enriched ASTs with embeddings attached to nodes
+- This enables later stages to use both structure AND semantics
 
 **Training Approach**:
 ```python
@@ -642,5 +647,72 @@ attention_weights = {
 
 ---
 
-**Status**: Architectural design document (December 2024)
-**Next Steps**: Implement M1 reasoning core prototype
+## Current Implementation Status (December 2025)
+
+### Stage 1 Complete: Compositional Embeddings
+
+**Trained Models**:
+| Model | Parameters | Status |
+|-------|------------|--------|
+| Root Embeddings | 11,121 × 64d = 712K | ✅ PASS |
+| Affix Embeddings | 43 × 32d = 1.4K | ✅ PASS |
+| **Total Stage 1** | **713K params** | ✅ COMPLETE |
+
+**Validation Results** (5/5 PASS):
+- Synonym similarity: 0.931 (target >0.6)
+- Antonym discrimination: 0.827 (target >0.5)
+- Hierarchy separation: 0.986 (target >0.8)
+- Affix consistency: mal- reversed expected
+- Retrieval: returns semantically related results
+
+**FAISS Index Built**:
+- 1,937,167 sentences indexed
+- 128-dimensional compositional embeddings
+- Location: `data/corpus_index_compositional/`
+
+### Architectural Gap Identified
+
+**Current State**: Stage 1 outputs **flat vectors**, not enriched ASTs.
+
+```
+Current Implementation (FLAT VECTORS):
+Text → Parser → AST → CompositionalEmbedding.embed() → 128d vector
+                                                          ↓
+                                                    FAISS index
+                                                    (just vectors)
+```
+
+**Target Architecture (ENRICHED ASTs)**:
+```
+Text → Parser → AST → Stage1Enricher → Enriched AST with embeddings
+                                              ↓
+                         AST node "hund" now has:
+                         - root_embedding: [64d]
+                         - composed_embedding: [128d]
+                         - affix_features: {...}
+```
+
+**Why This Matters**:
+1. **Transparency**: Enriched ASTs show what each stage computed
+2. **Composability**: Later stages can use embeddings + structure
+3. **Debugging**: Can inspect exactly what semantic info was added
+4. **Universal decoder**: AST structure preserved for final linearization
+
+### Issue Tracking
+
+See GitHub issues:
+- [#133: Refactor Stage 1 to output enriched ASTs](https://github.com/marctjones/klareco/issues/133)
+- [#106: AST Enrichment Pipeline](https://github.com/marctjones/klareco/issues/106)
+- [#132: Parser root splitting bugs](https://github.com/marctjones/klareco/issues/132)
+
+### Next Steps
+
+1. **Refactor Stage 1** (#133): Wrap embedding computation in `Stage1Enricher` class that returns annotated ASTs
+2. **Define AST annotation schema**: Standard format for embedding annotations
+3. **Update indexing**: Store enriched ASTs, not just vectors
+4. **Build Stage 2**: Grammatical transforms operating on enriched ASTs
+
+---
+
+**Status**: Stage 1 complete, architectural refactor needed
+**Last Updated**: December 2025
