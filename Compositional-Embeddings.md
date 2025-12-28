@@ -59,6 +59,7 @@ The scaling factors (0.3 for prefixes, 0.2 for suffixes) ensure the root dominat
 
 - **Parser bug (#132)**: Some roots like `bon`, `leg` are incorrectly split when they end in affix-like sequences. Affects ~2.3% of sentences.
 - **Prefix training sparsity**: 5/12 prefixes (dis, bo, mis, fi, vic) have zero training data.
+- **Architectural gap (#133)**: Current Stage 1 outputs flat vectors instead of enriched ASTs. See [[AST-as-Thoughts-Architecture#Current Implementation Status]] for details.
 
 ### Scripts
 
