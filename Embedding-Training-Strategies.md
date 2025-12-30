@@ -563,10 +563,38 @@ Based on this analysis, Klareco should use:
 - **Output**: Trained root embeddings (5K × 128d)
 
 ### Phase 2: Affix Semantic Training
-- **Strategy**: Triplet Loss + Knowledge Graph priors
-- **Data**: Morphologically-derived hard negatives
-- **Loss**: Triplet margin loss
-- **Output**: Trained semantic affix embeddings (23 × 128d)
+- **Strategy**: Contrastive Learning with Separation Loss (V2)
+- **Data**: Morphologically-derived training pairs from corpus
+- **Loss**: Transformation loss + Separation loss (avoids collapse)
+- **Output**: Low-rank affix transforms (rank=4, ~21K params)
+
+#### Avoiding Embedding Collapse in Affix Training
+
+**The Problem**: A naive approach to affix training can cause "embedding collapse" - all words with the same affix cluster together regardless of their roots. For example, if all `mal-` words (malbona, malgranda, maljuna) are trained to be similar to each other, the model loses the ability to distinguish them.
+
+**Why This Happens**: Using a context similarity loss like `F.mse_loss(ctx_sim, 0.3)` forces all affixed embeddings toward a target similarity, pulling them into the same region of embedding space.
+
+**The Fix - Separation Loss**: Add a loss term that explicitly keeps different roots with the same affix apart:
+
+```python
+# For words with same affix but different roots
+# Push their embeddings apart, not together!
+separation_loss = F.relu(mean_similarity - margin)
+```
+
+**Anti-Collapse Metrics to Monitor**:
+- `mal_mean_sim < 0.5`: Words with `mal-` shouldn't all cluster
+- `embedding_diversity > 1.0`: Healthy spread in embedding space
+- Negative `mal_mean_sim`: Indicates antonyms are anti-correlated (ideal for mal-)
+
+**Architecture: Low-Rank Transforms**
+Instead of additive affix embeddings, use transformation matrices:
+```
+affixed_embedding = root_embedding + up(down(root_embedding))
+```
+Where `down` projects to rank=4 and `up` projects back. This captures that affixes are *transformations* of meaning, not independent semantic contributions.
+
+See Issue #125 for implementation details.
 
 ### Phase 3: Grammatical Features
 - **Strategy**: None (frozen deterministic)
@@ -586,4 +614,4 @@ Based on this analysis, Klareco should use:
 
 ---
 
-*Last updated: December 2024*
+*Last updated: December 2025*
