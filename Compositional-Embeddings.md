@@ -61,6 +61,60 @@ The scaling factors (0.3 for prefixes, 0.2 for suffixes) ensure the root dominat
 - **Prefix training sparsity**: 5/12 prefixes (dis, bo, mis, fi, vic) have zero training data.
 - **Architectural gap (#133)**: Current Stage 1 outputs flat vectors instead of enriched ASTs. See [[AST-as-Thoughts-Architecture#Current Implementation Status]] for details.
 
+### Unknown Word Handling (Fallback Strategies)
+
+When embedding words, the system may encounter roots not in the trained vocabulary. Three fallback strategies handle this:
+
+| Strategy | Condition | Method | Prevalence |
+|----------|-----------|--------|------------|
+| **proper_noun** | Capitalized root (e.g., "Parizo", "Zamenhof") | Character trigram hash | 4.2M words |
+| **morpheme_only** | Unknown root + known affixes | Average root + affix transforms | 2.7M words |
+| **char_hash** | Unknown root, no known affixes | 70% trigram hash + 30% avg root | 25.8M words |
+
+**Implementation** (`scripts/index_corpus_compositional.py`, `scripts/demo_compositional_embeddings.py`):
+
+```python
+def embed_word(self, word_ast: dict) -> torch.Tensor:
+    root = word_ast.get('radiko', '')
+
+    # Strategy 1: Proper noun detection
+    if root and root[0].isupper():
+        return char_hash_embedding(root)  # proper_noun fallback
+
+    # Strategy 2: Known root
+    if root in self.root_vocab:
+        emb = self.root_embeddings[root]
+        # Apply affix transforms...
+        return emb
+
+    # Strategy 3: Unknown root + known affixes
+    if has_known_affixes(word_ast):
+        emb = self.avg_root_embedding.clone()  # morpheme_only
+        # Apply affix transforms...
+        return emb
+
+    # Strategy 4: Fully unknown
+    return char_hash_embedding(root)  # char_hash fallback
+```
+
+**Character Trigram Hashing**:
+```python
+def char_hash_embedding(root: str) -> torch.Tensor:
+    padded = f"^{root.lower()}$"  # Add boundary markers
+    emb = torch.zeros(64)
+    for i in range(len(padded) - 2):
+        trigram = padded[i:i+3]
+        h = hash(trigram) % 64
+        emb[h] += 1.0
+    emb = emb / emb.norm()  # Normalize
+    emb = 0.7 * emb + 0.3 * avg_root_embedding  # Blend with avg
+    return emb
+```
+
+**Corpus Statistics** (4.38M sentences indexed):
+- Known roots: ~67% of words
+- Fallback required: ~33% of words (32.7M occurrences)
+
 ### Scripts
 
 ```bash

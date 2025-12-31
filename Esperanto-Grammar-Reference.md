@@ -800,6 +800,104 @@ Our AST-annotated corpus already contains perfect morpheme decomposition:
 
 ---
 
+## Edge Cases and Parsing Challenges
+
+Despite Esperanto's regularity, some linguistic features require special handling:
+
+### 1. No Infixes
+
+**Key Principle**: Esperanto has **NO infixes**. It is strictly agglutinative.
+
+```
+Word structure: [PREFIX*] + ROOT + [SUFFIX*] + ENDING
+
+Examples:
+  malbonulo = mal- + bon + -ul + -o    (a bad person)
+  rehundigo = re- + hund + -ig + -o    (re-dogification)
+
+❌ NEVER: *b-mal-ono (infix does not exist)
+```
+
+This is important for parsing: morpheme boundaries are always at prefix/root or suffix/ending transitions, never within the root.
+
+### 2. Affectionate Suffixes (-nj, -ĉj)
+
+The suffixes `-nj` (feminine affectionate) and `-ĉj` (masculine affectionate) are unusual because they **truncate the root** unpredictably:
+
+| Base | Affectionate | Root Truncation |
+|------|--------------|-----------------|
+| patrino | panjo | patri- → pa- + nj |
+| fratino | franjo | frati- → fra- + nj |
+| patro | paĉjo | patr- → pa- + ĉj |
+| Johano | Joĉjo | Johan- → Jo- + ĉj |
+| onklo | oĉjo | onkl- → o- + ĉj |
+
+**Parser Challenge**: Cannot programmatically predict which syllables to truncate. These are essentially frozen diminutive forms.
+
+**Embedding Strategy**: Treat as separate lexical entries (don't try to decompose).
+
+### 3. The Wildcard Suffix (-um)
+
+The suffix `-um` is unique: it has **no fixed meaning**. Its semantics are determined entirely by context and convention:
+
+| Word | Meaning | -um adds... |
+|------|---------|-------------|
+| kolo (neck) | kolumo | collar (neck-thing) |
+| brako (arm) | brakumi | to embrace (arm-action) |
+| plenumi | | to fulfill (full-action) |
+| komunumo | | community |
+| butono (button) | butunumi | to button up |
+
+**Parser Handling**: Parse as known suffix, but cannot predict semantics from composition.
+
+**Embedding Strategy**: Learn -um words as special cases; the suffix provides morphological signal but not reliable semantic transformation.
+
+### 4. Correlatives
+
+The 45 correlatives (tiu, kio, ĉie, neniu, etc.) are **function words**, not compositional:
+
+| | ki- (which) | ti- (that) | i- (some) | ĉi- (every) | neni- (no) |
+|--|-------------|------------|-----------|-------------|------------|
+| -o (thing) | kio | tio | io | ĉio | nenio |
+| -u (person) | kiu | tiu | iu | ĉiu | neniu |
+| -a (quality) | kia | tia | ia | ĉia | nenia |
+| -e (place) | kie | tie | ie | ĉie | nenie |
+| -am (time) | kiam | tiam | iam | ĉiam | neniam |
+
+**Parser Handling**: Recognize as atomic units, not prefix+suffix.
+
+**Embedding Strategy**: Handle by AST layer (function words), not learned embeddings. See [[Function-Word-Exclusion-Principle]].
+
+### 5. Compound Words
+
+Esperanto freely compounds roots:
+
+```
+fervojo = fer + voj + o (iron + way = railroad)
+skribmaŝino = skrib + maŝin + o (write + machine = typewriter)
+```
+
+**Parser Challenge**: Where to split? "skribtablo" = skrib+tabl or skrib+tabl+o?
+
+**Current Solution**: Dictionary lookup of known compounds; fallback to longest-root-first heuristic.
+
+### 6. Preposition-Prefix Ambiguity
+
+Some prepositions look identical to prefixes:
+
+| Preposition | Prefix | Difference |
+|-------------|--------|------------|
+| en (in) | en- (into) | "en la domo" vs "eniri" |
+| el (out of) | el- (out) | "el la domo" vs "eliri" |
+| tra (through) | tra- (through) | "tra la pordo" vs "trapasi" |
+| inter (between) | inter- (mutual) | "inter ni" vs "interparoli" |
+
+**Parser Challenge**: Context needed to distinguish "al" (preposition) from "al-" (prefix in "alveni").
+
+**Known Bug**: Parser sometimes incorrectly attaches prepositions as prefixes. See issue #152.
+
+---
+
 ## References
 
 ### Official Esperanto Resources
