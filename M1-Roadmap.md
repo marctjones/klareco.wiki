@@ -3,7 +3,7 @@
 **Target**: Match OLMo 1B Instruct on single-turn Esperanto Q&A
 **Reference Model**: OLMo 1B (1.18B params)
 **Klareco Target**: 20-50M params (20-40× efficiency)
-**Status**: Foundation Complete, Q&A Pipeline Next
+**Status**: CP1/CP2/CP5 Complete, Improving Retrieval Next
 
 ---
 
@@ -32,14 +32,14 @@ CP1: Q&A Benchmark (50 questions)
 ## CP1: Q&A Benchmark Created
 
 **Issue**: [#159 - M1: Create Q&A Benchmark](https://github.com/marctjones/klareco/issues/159)
-**Status**: TODO
+**Status**: COMPLETE
 **Dependencies**: None (starting point)
 
 ### Deliverables
 
-- [ ] `data/benchmarks/qa_benchmark_v1.jsonl` - 50 questions
-- [ ] `scripts/evaluate_qa.py` - Evaluation script
-- [ ] Per-category distribution documented
+- [x] `data/benchmarks/qa_benchmark_v1.jsonl` - 50 questions
+- [x] `scripts/evaluate_qa.py` - Evaluation script
+- [x] Per-category distribution documented
 
 ### Success Criteria
 
@@ -98,15 +98,27 @@ CP1: Q&A Benchmark (50 questions)
 ## CP2: Baseline RAG Evaluation
 
 **Issue**: Part of #159
-**Status**: TODO
+**Status**: COMPLETE
 **Dependencies**: CP1 (Q&A Benchmark)
+
+### Results (December 31, 2025)
+
+| Metric | Baseline | Klareco RAG v2 |
+|--------|----------|----------------|
+| Exact Match | 0% | 0% |
+| Partial Match | 20% | 22% |
+| F1 Score | 0.000 | 0.131 |
+| Retrieval Recall@10 | N/A | 35.3% |
+| Latency | ~0ms | ~1267ms |
+
+**Key Finding**: Retrieval recall@10 is only 35.3% - the bottleneck is finding the right documents, not extraction.
 
 ### Deliverables
 
-- [ ] Baseline accuracy metrics on all 50 questions
-- [ ] Per-category breakdown
-- [ ] Error analysis document
-- [ ] Retrieval quality metrics (recall@k)
+- [x] Baseline accuracy metrics on all 50 questions
+- [x] Per-category breakdown
+- [x] Error analysis document
+- [x] Retrieval quality metrics (recall@k)
 
 ### Success Criteria
 
@@ -225,15 +237,15 @@ Use AST features for reranking (0 learned params):
 
 ## CP5: Answer Extractor
 
-**Issue**: TODO - Create
-**Status**: TODO
-**Dependencies**: CP4 (Reranker)
+**Issue**: Part of #159
+**Status**: COMPLETE
+**Dependencies**: CP2 (Baseline Evaluation)
 
 ### Deliverables
 
-- [ ] `klareco/qa/extractor.py` - Answer extraction
-- [ ] Heuristic-based span selection
-- [ ] Template matching for common patterns
+- [x] `klareco/qa/extractor.py` - Answer extraction
+- [x] Heuristic-based span selection
+- [x] Template matching for common patterns
 
 ### Approach (Deterministic First)
 
