@@ -3,7 +3,7 @@
 **Target**: Match OLMo 1B Instruct on single-turn Esperanto Q&A
 **Reference Model**: OLMo 1B (1.18B params)
 **Klareco Target**: 20-50M params (20-40× efficiency)
-**Status**: CP1/CP2/CP5 Complete, Improving Retrieval Next
+**Status**: CP1/CP2/CP4/CP5 Complete, CP3 (OLMo Baseline) Next
 
 ---
 
@@ -190,15 +190,25 @@ CP1: Q&A Benchmark (50 questions)
 
 ## CP4: Deterministic Reranker
 
-**Issue**: TODO - Create
-**Status**: TODO
+**Issue**: Part of #159
+**Status**: COMPLETE
 **Dependencies**: CP2 (Baseline Evaluation)
+
+### Results (December 31, 2025)
+
+| Metric | Before (CP2) | After (CP4) | Change |
+|--------|--------------|-------------|--------|
+| Retrieval Recall@10 | 35.3% | 41.2% | **+5.9%** |
+| Partial Match | 22% | 20% | -2% |
+| F1 Score | 0.131 | 0.127 | -0.004 |
+
+**Key Finding**: Reranker improved retrieval recall by +6 percentage points, meeting the target of +5-10%. The slight drop in partial match suggests the extractor may need tuning for the reranked document order.
 
 ### Deliverables
 
-- [ ] `klareco/qa/reranker.py` - AST-based reranker
-- [ ] Reranker uses only deterministic features
-- [ ] Evaluation showing improvement over baseline
+- [x] `klareco/qa/reranker.py` - AST-based reranker
+- [x] Reranker uses only deterministic features (0 learned params)
+- [x] Evaluation showing improvement over baseline
 
 ### Approach
 
