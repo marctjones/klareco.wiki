@@ -384,50 +384,49 @@ Each milestone has well-documented reference model to compare against.
 
 **The Efficiency Trend**: As reference models get larger, Klareco's advantage grows!
 
-## Current Status: Milestone 1 Progress (December 2024)
+## Current Status: Milestone 1 Progress (December 2025)
 
-### ✅ Completed (Foundation + M1 Corpus)
-- **Parser** (16 rules, 95% quality on 4.2M sentences)
+### ✅ Stage 1 COMPLETE (Semantic Model)
+
+**Foundation Complete** (~733K params):
+- **Parser** (16 rules, 91.8% parse rate on 4.38M sentences)
 - **Deparser** (AST → text reconstruction)
-- **M1 Enhanced Corpus** (4.2M sentences, 18.5GB, Issue #28)
-  - 4.2M Wikipedia + 26.9K books
-  - 95% parse quality ≥0.7
-  - Rich metadata (article titles, sections, chapters)
-- **Root Frequency Analysis** (Issue #41)
-  - 77.9M word instances analyzed
-  - 2.1M unique roots identified
-  - 5K vocabulary covers 81.2% of corpus
-- **Affix Classification** (Issue #42)
-  - 23 semantic affixes (need 128d embeddings)
-  - 40 grammatical affixes (need 16d features)
-- **Morpheme-Aware Embeddings** (Issue #43)
-  - Architecture: 709K params (81% reduction vs 3.9M baseline)
-  - Separates semantic (128d) vs grammatical (16d) components
-  - Attention-based composition for semantic affixes
-- **RAG retrieval system** (two-stage, legacy)
-- **Test infrastructure** (pytest + coverage)
+- **Root Embeddings** (11,121 roots × 64d = 712K params)
+  - Pearson correlation: 0.8871
+  - Synonym accuracy: 93.1%
+  - Antonym accuracy: 82.7%
+- **Affix Transforms V2** (41 affixes, low-rank = ~21K params)
+  - Anti-collapse verified: mal_mean_sim = -0.03
+  - 7 prefixes + 29 suffixes trained
+- **FAISS Index** (4.38M sentences with compositional embeddings)
+- **Retriever** (Semantic search working)
+- **Stage 2 REMOVED** - Grammar handled by AST labels (negita, tempo, fraztipo, modo)
 
-### 🚧 In Progress (Morpheme-Aware Training)
-- **Training script implementation** (Issue #44 - 2-3 hours remaining)
-- **Model training on M1 corpus** (Issue #45 - 1-1.5 hours)
-  - Three objectives: masked root, composition, grammatical features
-  - 50K samples for initial validation
-  - Expected: 5x faster than sentence-level training
+**Key Components**:
+- `klareco.EnrichedAST` - Container for parser AST + learned enrichments
+- `klareco.SemanticPipeline` - Chains models through stages
+- `klareco.Retriever` - FAISS-based semantic search
+- `klareco.ThoughtDecoder` - Explainable AI output
 
-### ❌ Next Up (Critical Path to M1)
-1. **Complete morpheme training** (Issues #44-45 - 3-4.5 hours)
-2. **FAISS indexing with new embeddings** (1-2 hours)
-3. **Reasoning core architecture design** (2-3 weeks)
-4. **Reasoning core training** (4-6 weeks)
-5. **Instruction dataset creation** (2-3 weeks)
-6. **Instruction fine-tuning** (2-3 weeks)
-7. **Evaluation benchmark** (1-2 weeks)
-8. **OLMo comparison** (1 week)
+### 🚧 M1 Next Steps (Q&A Pipeline)
 
-**Estimated Time to M1**: 3-4 months from now (after morpheme training completes)
+See [[M1-Roadmap]] for detailed checkpoints.
+
+| Checkpoint | Description | Issue |
+|------------|-------------|-------|
+| **CP1** | Create Q&A Benchmark (50 questions) | #159 |
+| **CP2** | Baseline RAG Evaluation | #159 |
+| **CP3** | OLMo 1B Baseline | #160 |
+| **CP4** | Deterministic Reranker | TODO |
+| **CP5** | Answer Extractor | TODO |
+| **CP7** | Full Pipeline Integration | TODO |
+| **CP8** | M1 Comparison Report | TODO |
+
+**Current Focus**: CP1 (Q&A Benchmark) + CP3 (OLMo Baseline) can run in parallel
 
 ## See Also
 
+- **[[M1-Roadmap]]** - Detailed M1 checkpoints and success criteria
 - [[OLMo Reference Architecture]] - M1 reference target
 - [[Llama-3.1-8B-Instruct Reference]] - M2 reference target
 - [[Klareco vs Traditional LLMs]] - Architecture comparison
