@@ -205,10 +205,10 @@ Comprehensive evaluation of 4 slot-based retriever variants on 50-question Q&A b
 - ✅ Impossible question rejection: **100% success** (no hallucination)
 
 **What Needs Improvement:**
-- ❌ Factual questions: **8% success** (missing Wikipedia articles)
+- ❌ Factual questions: **8% success** (query matching bugs - see below)
 - ❌ Pattern questions: **10% success** (no morphology corpus)
 
-**Critical Insight:** The retrieval algorithm works correctly. Performance is limited by **corpus content**, not the two-stage architecture.
+**Critical Insight (2026-01-04):** Wikipedia articles ARE in corpus (16K+ Zamenhof occurrences, 60K+ Esperanto occurrences). The problem is NOT missing data but **query matching failure** in the retrieval logic.
 
 ### Recommendation
 
@@ -235,10 +235,45 @@ See [[QA-Retrieval-Evaluation-Results]] for full analysis.
 
 ### Next Steps to Improve
 
-1. **Add missing Wikipedia articles** (#219) → +10-15pp
-2. **Add morphology pattern corpus** (#220) → +5-6pp  
+1. **Fix query matching bugs** (#223, #224, #225) → +10-15pp on factual questions
+   - Parser doesn't extract proper noun subjects (both queries and targets)
+   - Partial match bonus (0.5) too low for questions - should be 0.8+
+   - No question word semantics ("Kiu" should boost person entities)
+2. **Add morphology pattern corpus** (#220) → +5-6pp
 3. **Implement question-type routing** (#221) → +8-10pp
 4. **Target:** 70% accuracy on Q&A benchmark
+
+### Known Implementation Bugs (2026-01-04)
+
+**Bug #1: Parser Fails to Extract Proper Noun Subjects**
+
+Both queries and target sentences return `subjekto: None` for proper nouns:
+```python
+parse("Kiu fondis Esperanton?") → subjekto: None
+parse("Zamenhof fondis Esperanton.") → subjekto: None  # Should be "zamenhof"!
+```
+
+Impact: Slot-based matching can't use subject information, reducing similarity scores.
+
+**Bug #2: Partial Match Bonus Too Restrictive**
+
+When query slot is None (common for questions), partial match bonus is only 0.5:
+```python
+# Query: {SUBJ: None, VERB: fond, OBJ: esperant}
+# Target: {SUBJ: zamenhof, VERB: fond, OBJ: esperant}
+# Score: (0.3*0.5 + 0.4*1.0 + 0.3*1.0) / 3 = 0.28  # TOO LOW!
+```
+
+For factual questions, 0.5 should be 0.8+ since None indicates "unknown entity" (the answer!).
+
+**Bug #3: No Question Word Semantics**
+
+Question words like "Kiu" (who) should indicate entity type:
+- "Kiu fondis...?" → Boost sentences with PERSON entities in subject slot
+- "Kio estas...?" → Boost sentences with THING/CONCEPT in subject slot
+- "Kiom da...?" → Boost sentences with QUANTITY/NUMBER
+
+See issues #223, #224, #225 for diagnostic approach and fixes.
 
 ---
 
