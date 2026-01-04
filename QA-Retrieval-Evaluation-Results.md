@@ -173,13 +173,26 @@ The evaluation reveals that:
 | + Question routing | 60% | 75% | 70% | 70% | **68-73%** |
 | + Entity linking | 80% | 75% | 70% | 70% | **73-78%** |
 
+## Critical Discovery (2026-01-04)
+
+**Wikipedia articles ARE in corpus!** Investigation revealed:
+- L. L. Zamenhof: 16,332 occurrences in corpus, 15,622 in index
+- Esperanto: 60,349 occurrences in corpus
+- Total: 2,747 Esperanto-related Wikipedia articles indexed
+
+**Root cause**: NOT missing data, but **query matching failure**.
+
+Issue #219 closed (incorrect diagnosis). Real problem is retrieval logic.
+
 ## Next Steps
 
 ### Immediate (High Impact)
 
-1. **Add missing Wikipedia articles** (#219)
-   - Ludoviko Zamenhof, Esperanto, La Espero
-   - Estimated impact: +10-15pp accuracy
+1. **Fix query matching for factual questions** (#223, #224, #225)
+   - Diagnose why "Kiu fondis Esperanton?" doesn't match Zamenhof sentences
+   - Improve question word handling (Kiu→PERSON, Kiom→QUANTITY)
+   - Add entity recognition and boosting
+   - Estimated impact: +10-15pp accuracy (8% → 50%+ on factual questions)
 
 2. **Create morphology pattern corpus** (#220)
    - Explicit explanations of suffixes (-ist-, -ej-, -eg-) and prefixes (mal-)
