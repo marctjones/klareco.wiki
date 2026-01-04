@@ -183,3 +183,62 @@ Structural metadata adds ~20% overhead but enables 30-50% faster queries and det
 - [[RAG System Overview]] - Complete RAG architecture
 - [[AST-Native Training]] - Training on structured ASTs
 - [[Compositional Embeddings]] - Morpheme-level embeddings
+
+## Evaluation Results (2026-01-04)
+
+### Retriever Performance Comparison
+
+Comprehensive evaluation of 4 slot-based retriever variants on 50-question Q&A benchmark:
+
+| Retriever | Architecture | Accuracy | Latency | Best Use Case |
+|-----------|-------------|----------|---------|---------------|
+| **Hybrid** 🥇 | FAISS prefilter + mmap rerank | **38%** | 59.7ms | Production (best accuracy) |
+| **ScaNN** 🥈 | ScaNN ANN | **30%** | **22.5ms** | Real-time (best speed) |
+| **HNSW** 🥉 | HNSW graph | **28%** | 45.4ms | General purpose |
+| **MultiFAISS** | Multi-index FAISS | **20%** | 34.6ms | High quality answers |
+
+### Key Findings
+
+**What Works:**
+- ✅ Grammar questions: **75% success** (slot-based retrieval excels)
+- ✅ Two-stage approach: Hybrid outperforms single-stage by **8-18pp**
+- ✅ Impossible question rejection: **100% success** (no hallucination)
+
+**What Needs Improvement:**
+- ❌ Factual questions: **8% success** (missing Wikipedia articles)
+- ❌ Pattern questions: **10% success** (no morphology corpus)
+
+**Critical Insight:** The retrieval algorithm works correctly. Performance is limited by **corpus content**, not the two-stage architecture.
+
+### Recommendation
+
+**Use Hybrid retriever for production:**
+- 38% accuracy (best overall)
+- Proven two-stage reranking improvement
+- Handles diverse question types
+
+**Use ScaNN for real-time:**
+- 30% accuracy (only 8pp lower)
+- 22.5ms latency (2.7x faster than Hybrid)
+- Best speed/accuracy tradeoff
+
+### Performance by Question Type
+
+| Type | Success | Why |
+|------|---------|-----|
+| Grammar formation | 75% | Corpus has articles + slot matching works ✓ |
+| Definitions | 40% | Depends on Wikipedia articles |
+| Factual (who/when) | 8% | Missing Wikipedia articles ✗ |
+| Pattern inference | 10% | No morphology explanations ✗ |
+
+See [[QA-Retrieval-Evaluation-Results]] for full analysis.
+
+### Next Steps to Improve
+
+1. **Add missing Wikipedia articles** (#219) → +10-15pp
+2. **Add morphology pattern corpus** (#220) → +5-6pp  
+3. **Implement question-type routing** (#221) → +8-10pp
+4. **Target:** 70% accuracy on Q&A benchmark
+
+---
+
