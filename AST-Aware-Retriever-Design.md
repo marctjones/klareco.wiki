@@ -1,6 +1,6 @@
 # AST-Aware Retriever Design
 
-This document describes the **ideal design** for Klareco's AST-aware retrieval system. It focuses on how to score document relevance using the full power of AST annotations, not just root-bag matching.
+This document describes the **ideal design** for Klareco's AST-aware retrieval system. The key principle: **index by structure, not just roots**.
 
 ## Current Status
 
@@ -11,50 +11,117 @@ As of January 2026, the retriever achieves:
 
 The key insight: **The AST annotations are underutilized if we're just doing root-bag matching. The structure IS the semantics in Esperanto.**
 
-## Core Principle: Structure-Aware Scoring
+---
 
-Traditional retrieval treats documents as bags of terms. AST-aware retrieval should leverage:
+## The Core Problem: Scoring vs Indexing
 
-1. **Grammatical roles** (subjekto, verbo, objekto, aliaj)
-2. **Question type** (Kiu, Kio, Kiam, Kie, Kiel)
-3. **Predicate frames** (verb + argument slots)
-4. **Grammatical features** (tempo, kazo, nombro)
+### Current Approach (Root-Bag + Structural Scoring)
 
-## Ideal Scoring Function
+```
+1. Index by roots:     fond → [doc1, doc2, doc3, ...]
+                       esperant → [doc1, doc5, doc7, ...]
+
+2. Intersect:          docs containing both → [doc1, ...]
+
+3. Score by structure: Check role alignment as re-ranking step
+```
+
+**Problem**: We compute role alignment on ALL candidate documents. This is O(n) scoring after O(1) lookup.
+
+### Ideal Approach: Index by Structure Directly
+
+```
+1. Index by predicate frame:   pred(fond, *, esperant) → [doc1, doc5]
+                               pred(fond, zamenhof, *) → [doc1, doc3]
+
+2. Direct lookup:              O(1) retrieval of structurally-matched docs
+
+3. Light scoring:              Synonym weight, grammatical agreement
+```
+
+**The insight**: If we index predicate frames, not just roots, we get structural matching for FREE at retrieval time, not as a scoring step.
+
+---
+
+## Full Scoring Function
 
 ```
 RelevanceScore = Σ(component_score × weight)
 
 Components:
-1. Predicate Match × 3.0         - Verb frame alignment
-2. Role-Aligned Root Match × 2.0 - Roots in matching grammatical roles
-3. Question Type Satisfaction × 2.0 - Answer structure matches expected
-4. Grammatical Agreement × 1.0   - Tense/case/number alignment
-5. Synonym Match × (source_confidence × chain_discount) - See synonym section
+1. Predicate Frame Match × 3.0      - Direct pred(V,S,O) lookup
+2. Role-Aligned Root Match × 2.0    - Roots in matching grammatical roles
+3. Question Type Satisfaction × 2.0 - Answer in expected structural position
+4. Typed Aliaj Match × 1.5          - Temporal/locative/manner sub-typing
+5. Answer Type Match × 1.5          - Entity/abstraction/clause typing
+6. Grammatical Agreement × 1.0      - Tense/case/number alignment
+7. Embedded Clause Bonus × 1.0      - Answer in subordinate clause
+8. Synonym Match × (source × chain) - Dictionary-weighted expansion
 ```
 
-### 1. Predicate Match (weight: 3.0)
+---
 
-The verb is the semantic anchor. Match verb frames, not just roots:
+## Component 1: Predicate Frame Indexing (weight: 3.0)
+
+### The Key Innovation
+
+Instead of indexing individual roots, index **predicate triples**:
 
 ```
-Query:  fond(?, esperant)    # "Kiu fondis Esperanton?"
-        ↑verb ↑subj ↑obj
-
-Doc:    fond(zamenhof, esperant)  # "Zamenhof fondis Esperanton"
-        ✓ verb matches
-        ✓ object matches
-        ? subject is the ANSWER (what we're looking for)
+PREDICATE(verb, subject, object) → doc_ids
 ```
 
-**Scoring logic:**
-- Matching verb root: +1.0
-- Each matching argument: +0.5
-- Open slot (?) filled in doc: +0.5 (potential answer)
+With wildcards for partial matching:
 
-### 2. Role-Aligned Root Match (weight: 2.0)
+```
+pred(fond, *, esperant)    → docs where fond has esperant as object
+pred(fond, zamenhof, *)    → docs where zamenhof fonds something
+pred(*, zamenhof, esperant) → docs where zamenhof does something to esperant
+```
 
-Roots should match in corresponding grammatical roles:
+### Why This Matters
+
+Query: "Kiu fondis Esperanton?"
+Predicate: `pred(fond, ?, esperant)`
+
+**With root-bag indexing:**
+- "Zamenhof fondis Esperanton" → matches (fond ∩ esperant)
+- "Esperanto fondis Zamenhofon" → ALSO matches! (same roots, wrong roles)
+- Must score ALL candidates to distinguish
+
+**With predicate indexing:**
+- `pred(fond, *, esperant)` → Only returns docs where esperant is OBJECT
+- "Esperanto fondis Zamenhofon" → indexed as `pred(fond, esperant, zamenhof)`
+- Query for `pred(fond, *, esperant)` doesn't match it!
+
+### Kuzu Schema for Predicate Index
+
+```cypher
+CREATE NODE TABLE Predicate (
+    id INT64 PRIMARY KEY,
+    verb STRING,
+    subj STRING,      -- NULL means wildcard/open slot
+    obj STRING,       -- NULL means wildcard/open slot
+    doc_id INT64
+)
+
+CREATE INDEX pred_verb_obj ON Predicate(verb, obj)
+CREATE INDEX pred_verb_subj ON Predicate(verb, subj)
+CREATE INDEX pred_full ON Predicate(verb, subj, obj)
+```
+
+Query for "Kiu fondis Esperanton?":
+```cypher
+MATCH (p:Predicate)
+WHERE p.verb = 'fond' AND p.obj = 'esperant'
+RETURN p.doc_id, p.subj AS answer_candidate
+```
+
+---
+
+## Component 2: Role-Aligned Root Match (weight: 2.0)
+
+For documents not matched by predicate index (partial matches), score by role alignment:
 
 ```
 Query AST:                    Document AST:
@@ -72,7 +139,9 @@ Query AST:                    Document AST:
 | SUBJ       | OBJ      | 0.3   | (role mismatch, still relevant)
 | SUBJ       | ALIAJ    | 0.1   | (weak match)
 
-### 3. Question Type Satisfaction (weight: 2.0)
+---
+
+## Component 3: Question Type Satisfaction (weight: 2.0)
 
 Question type predicts expected answer structure:
 
@@ -89,7 +158,94 @@ Question type predicts expected answer structure:
 - Answer in expected position: +1.0
 - Answer in non-expected position: +0.3
 
-### 4. Grammatical Agreement (weight: 1.0)
+---
+
+## Component 4: Typed Aliaj Matching (weight: 1.5)
+
+### The Problem with Flat `aliaj`
+
+The `aliaj` bucket contains ALL modifiers:
+- Temporal: "en 1905", "hieraŭ", "dum la milito"
+- Locative: "en Varsovio", "sur la tablo"
+- Manner: "rapide", "zorge", "per martelo"
+- Causal: "pro tio", "ĉar li volis"
+
+Currently we treat them all the same. But "Kiam?" questions need temporal, not locative!
+
+### Sub-typing the Aliaj
+
+The parser already provides signals:
+- **Temporal**: prepositions `en`, `dum`, `post`, `antaŭ` + time expressions; adverbs with temporal roots
+- **Locative**: prepositions `en`, `sur`, `ĉe`, `apud` + place expressions
+- **Manner**: adverbs ending in `-e` with manner roots
+- **Causal**: `ĉar`, `pro`, `tial`
+
+### Typed Aliaj Index
+
+```cypher
+CREATE NODE TABLE TypedAliaj (
+    id INT64 PRIMARY KEY,
+    doc_id INT64,
+    aliaj_type STRING,     -- 'temporal', 'locative', 'manner', 'causal'
+    root STRING,           -- the content root
+    full_phrase STRING     -- original text
+)
+
+CREATE INDEX aliaj_type_root ON TypedAliaj(aliaj_type, root)
+```
+
+Query for "Kiam fondiĝis Esperanto?":
+```cypher
+MATCH (p:Predicate), (a:TypedAliaj)
+WHERE p.verb = 'fond' AND p.doc_id = a.doc_id
+  AND a.aliaj_type = 'temporal'
+RETURN p.doc_id, a.full_phrase AS when_answer
+```
+
+---
+
+## Component 5: Answer Type Match (weight: 1.5)
+
+### Question Words Are Typed
+
+The question word tells us the SEMANTIC TYPE of expected answer:
+
+| Question Word | Expected Type | Examples |
+|---------------|---------------|----------|
+| Kiu           | Entity (person/thing) | Zamenhof, la libro |
+| Kio           | Thing/abstraction | lingvo, ideo |
+| Kiam          | Time expression | 1887, hieraŭ |
+| Kie           | Place expression | Varsovio, en la domo |
+| Kiel          | Manner/method | rapide, per tradukado |
+| Kiom          | Quantity | tri, multe |
+| Kial          | Reason/cause | pro bezono, ĉar... |
+
+### Type Detection in AST
+
+The parser can identify:
+- **Entities**: proper names (uppercase), nouns with articles
+- **Abstractions**: nouns with `-ec-`, `-aĵ-` suffixes
+- **Quantities**: numerals, `mult-`, `kelk-`
+- **Clauses**: subordinate sentences with `ke`, `ĉar`
+
+### Scoring by Type Match
+
+```python
+def answer_type_score(question_type, candidate_ast):
+    expected = QUESTION_TO_TYPE[question_type]
+    actual = classify_phrase_type(candidate_ast)
+
+    if actual == expected:
+        return 1.0
+    elif is_compatible(actual, expected):
+        return 0.5  # e.g., entity when expecting thing
+    else:
+        return 0.0
+```
+
+---
+
+## Component 6: Grammatical Agreement (weight: 1.0)
 
 Esperanto's explicit grammar provides agreement signals:
 
@@ -106,38 +262,44 @@ vs:     "Ni fondOS asocion..."    ✗ futuro (wrong tense)
 - **kazo**: nominativo, akuzativo
 - **nombro**: singularo, pluralo
 
-### 5. Synonym-Expanded Match
+---
 
-**Key insight**: A dictionary-confirmed synonym IS the same meaning. The discount should come from uncertainty about the synonym relationship, not from the match itself.
+## Component 7: Embedded Clause Handling (weight: 1.0)
 
-See next section for full details.
+### The Nested Clause Problem
+
+```
+"Li diris, ke Zamenhof fondis Esperanton."
+      ↑ matrix       ↑ embedded clause
+```
+
+The answer to "Kiu fondis Esperanton?" is in the EMBEDDED clause, not the matrix.
+
+### Clause-Level Predicate Indexing
+
+Index predicates at ALL clause levels:
+
+```
+Doc: "Li diris, ke Zamenhof fondis Esperanton."
+
+Indexed predicates:
+  1. pred(dir, li, [ke-clause])           -- matrix
+  2. pred(fond, zamenhof, esperant)       -- embedded
+```
+
+Both are indexed separately. Query for `pred(fond, *, esperant)` finds #2.
+
+### Scoring Embedded Matches
+
+When answer is in embedded clause:
+- Direct match: +1.0 (embedded predicate matches query)
+- Matrix verb provides context: +0.3 bonus if reporting verb (dir-, sciu-, kred-)
 
 ---
 
-## Handling Synonyms and Antonyms
+## Component 8: Synonym Handling
 
-The messy reality: documents may use different words for the same concepts.
-
-### The Challenge
-
-Query: "Kiu **fondis** Esperanton?"
-Relevant doc might say: "Zamenhof **kreis** Esperanton" (used "kre" not "fond")
-
-Both mean "created/founded" - semantically equivalent but lexically different. If a dictionary confirms they are synonyms, **this document is just as relevant as one using "fond"**.
-
-### Synonym Graph Structure
-
-Klareco uses a Kuzu graph database with explicit synonym relationships:
-
-```
-(fond) ─[:SYNONYM]→ (kre)
-(fond) ─[:SYNONYM]→ (establ)
-(kre)  ─[:SYNONYM]→ (far)  # transitive: fond→kre→far
-```
-
-### The Two-Factor Synonym Weight Model
-
-Synonym match weight is determined by TWO independent factors:
+### The Two-Factor Model
 
 ```
 weight = source_confidence × chain_discount
@@ -145,19 +307,15 @@ weight = source_confidence × chain_discount
 
 #### Factor 1: Source Confidence
 
-How much do we trust that these words are truly synonymous?
-
 | Source | Confidence | Rationale |
 |--------|------------|-----------|
 | ReVo dictionary | 1.0 | Human lexicographers confirmed equivalence |
 | PIV | 1.0 | Authoritative Esperanto dictionary |
 | Fundamento | 1.0 | Zamenhof's official definitions |
-| Corpus co-occurrence | 0.6 | Statistical pattern - might be topical, not semantic |
+| Corpus co-occurrence | 0.6 | Statistical pattern - might be topical |
 | Embedding similarity | 0.4 | Neural guess - often wrong |
 
-#### Factor 2: Chain Discount (Transitive Only)
-
-How far did we traverse to infer the relationship?
+#### Factor 2: Chain Discount
 
 | Relationship | Discount | Rationale |
 |--------------|----------|-----------|
@@ -166,136 +324,166 @@ How far did we traverse to infer the relationship?
 | 2-hop transitive | × 0.5 | More inference, more drift |
 | 3+ hop transitive | × 0.3 | Getting noisy |
 
-#### Combined Examples
+#### Key Point
 
-| Synonym Relationship | Calculation | Final Weight |
-|---------------------|-------------|--------------|
-| fond→kre (ReVo direct) | 1.0 × 1.0 | **1.0** (full match!) |
-| fond→kre (embedding) | 0.4 × 1.0 | 0.4 |
-| fond→kre→far (ReVo chain) | 1.0 × 0.7 | 0.7 |
-| fond→kre→far (embedding chain) | 0.4 × 0.7 | 0.28 |
-
-**The key point**: A ReVo-confirmed direct synonym scores **the same as an exact match**. The human lexicographers already did the work of confirming semantic equivalence.
+A ReVo-confirmed direct synonym scores **the same as an exact match** (1.0 × 1.0 = 1.0). The discount only applies to uncertain sources or transitive chains.
 
 ### Antonym Handling
 
-Antonyms are structurally related but semantically opposite:
-
 ```
 (bon) ─[:ANTONYM]→ (mal·bon)
-(grand) ─[:ANTONYM]→ (mal·grand)
 ```
 
-**Use cases for antonyms:**
-
-1. **Negation queries**: "Kio NE estas bona?" → search for documents about "malbona"
-2. **Contrast detection**: Document comparing X and NOT-X
-3. **Definition questions**: "Kio estas malbona?" might be answered by "La malo de bona"
-
-**Antonym scoring:**
-- Direct antonym match (normal context): +0.3 (related but opposite)
-- Direct antonym match (negated context): +0.8 (actually what we want)
-
-Detection: Look for "ne" in the query AST modifying the relevant root.
+**Scoring:**
+- Normal context: +0.3 (related but opposite)
+- Negated context ("Kio NE estas bona?"): +0.8
 
 ---
 
-## The Ideal Retrieval Pipeline
+## The Complete Retrieval Pipeline
 
 ### Stage 1: Query Analysis
 
 ```python
 query_ast = parse(query)
 question_type = classify_question(query_ast)
+question_word_type = get_question_word_type(query_ast)  # NEW
 predicate_frame = extract_predicate(query_ast)
-open_slots = find_question_slots(query_ast)  # What we're looking for
+open_slots = find_question_slots(query_ast)
+expected_aliaj_type = question_type_to_aliaj(question_type)  # NEW
 ```
 
-### Stage 2: Candidate Retrieval
-
-1. **Root index lookup**: O(1) lookup for each content root
-2. **Synonym expansion**: Expand query roots via graph traversal
-3. **Intersection**: Documents containing query roots (or synonyms)
-
-### Stage 3: Structural Scoring
-
-For each candidate document:
+### Stage 2: Predicate-First Retrieval (NEW)
 
 ```python
-def score_document(query_ast, doc_ast, question_type):
+# Direct predicate lookup - O(1)
+candidates = predicate_index.query(
+    verb=predicate_frame.verb,
+    subj=predicate_frame.subj or WILDCARD,
+    obj=predicate_frame.obj or WILDCARD,
+)
+
+# Expand with synonyms for verb
+for syn in get_synonyms(predicate_frame.verb):
+    candidates += predicate_index.query(verb=syn, ...)
+
+# If predicate index returns enough, skip root intersection
+if len(candidates) >= min_candidates:
+    return candidates
+
+# Fallback to root intersection for remaining
+```
+
+### Stage 3: Typed Aliaj Filtering (NEW)
+
+```python
+if question_type in [WHEN, WHERE, HOW]:
+    expected_type = question_type_to_aliaj(question_type)
+    candidates = filter_by_aliaj_type(candidates, expected_type)
+```
+
+### Stage 4: Structural Scoring
+
+```python
+def score_document(query_ast, doc_ast, question_type, question_word_type):
     score = 0.0
 
-    # 1. Predicate match
-    score += 3.0 * predicate_similarity(query_ast.verbo, doc_ast.verbo)
+    # 1. Predicate frame match (already filtered, but score strength)
+    score += 3.0 * predicate_match_strength(query_ast, doc_ast)
 
     # 2. Role-aligned matches
-    for role in ['subjekto', 'objekto', 'aliaj']:
-        score += 2.0 * role_match_score(query_ast[role], doc_ast[role])
+    score += 2.0 * role_alignment_score(query_ast, doc_ast)
 
     # 3. Question type satisfaction
-    expected_position = question_type_to_position(question_type)
-    if doc_has_content_in_position(doc_ast, expected_position):
-        score += 2.0
+    score += 2.0 * answer_position_score(question_type, doc_ast)
 
-    # 4. Grammatical agreement
+    # 4. Typed aliaj match (NEW)
+    score += 1.5 * typed_aliaj_score(question_type, doc_ast)
+
+    # 5. Answer type match (NEW)
+    score += 1.5 * answer_type_score(question_word_type, doc_ast)
+
+    # 6. Grammatical agreement
     score += 1.0 * grammatical_agreement(query_ast, doc_ast)
 
-    # 5. Synonym-expanded matches (already factored into role matches)
+    # 7. Embedded clause bonus (NEW)
+    score += 1.0 * embedded_clause_bonus(query_ast, doc_ast)
 
     return score
 ```
 
-### Stage 4: Answer Extraction
+### Stage 5: Answer Extraction
 
-For the top-ranked documents:
+```python
+for doc in top_k_docs:
+    # Find the slot that corresponds to the question's open slot
+    answer_slot = find_filled_slot(doc.ast, query.open_slot)
 
-1. Identify the **filled slot** corresponding to the question's open slot
-2. Extract the entity/phrase from that position
-3. Return with provenance (doc_id, role, confidence)
-
----
-
-## Why This Matters
-
-### Current Approach (Root-Bag)
-```
-Query roots: {fond, esperant}
-Doc roots:   {fond, esperant, zamenhof, lingv, ...}
-Score = |intersection| / |query_roots| = 2/2 = 1.0
-```
-Problem: Ignores structure. "Esperanto fondis Zamenhofon" would score the same!
-
-### Ideal Approach (Structure-Aware)
-```
-Query frame:  fond(?, esperant)
-Doc frame:    fond(zamenhof, esperant)
-Score = predicate_match + role_alignment + answer_position = high
-
-vs.
-Doc frame:    fond(esperant, zamenhof)  # Wrong! Esperanto didn't found Z.
-Score = low (role mismatch)
+    # Verify type matches question word type
+    if type_matches(answer_slot, question_word_type):
+        yield Answer(
+            text=extract_text(answer_slot),
+            doc_id=doc.id,
+            role=answer_slot.role,
+            clause_depth=answer_slot.clause_depth,  # NEW
+            confidence=doc.score / max_score
+        )
 ```
 
 ---
 
 ## Implementation Roadmap
 
-1. **Phase 1**: Extract predicate frames from ASTs (parser extension)
-2. **Phase 2**: Build role-indexed retrieval (Kuzu schema update)
-3. **Phase 3**: Implement structural scoring function
-4. **Phase 4**: Integrate synonym graph with role-aware matching
-5. **Phase 5**: Question type → expected position mapping
+### Phase 1: Predicate Frame Indexing
+- [ ] Extract predicate triples from parsed corpus
+- [ ] Create Kuzu schema for Predicate table
+- [ ] Build indexes on (verb,obj), (verb,subj), (verb,subj,obj)
+- [ ] Implement wildcard query support
 
-See Issue #249 for current progress.
+### Phase 2: Typed Aliaj Indexing
+- [ ] Classify aliaj by type in parser output
+- [ ] Create TypedAliaj table in Kuzu
+- [ ] Build indexes on (type, root)
+- [ ] Integrate into retrieval pipeline
+
+### Phase 3: Answer Type Classification
+- [ ] Implement phrase type classifier (entity/abstraction/quantity/clause)
+- [ ] Map question words to expected types
+- [ ] Add type matching to scoring
+
+### Phase 4: Embedded Clause Handling
+- [ ] Index predicates at all clause levels
+- [ ] Track clause depth in predicate index
+- [ ] Add embedded clause scoring
+
+### Phase 5: Integration & Tuning
+- [ ] Combine all components
+- [ ] Tune weights on validation set
+- [ ] Benchmark against current system
+
+---
+
+## Why This Maximizes AST Value
+
+| AST Feature | Current Usage | Enhanced Usage |
+|-------------|---------------|----------------|
+| Grammatical roles | Scoring only | **Indexing + Scoring** |
+| Predicate structure | Not indexed | **Direct predicate index** |
+| Aliaj content | Flat bag | **Typed sub-roles** |
+| Question word | Type classification | **Answer type matching** |
+| Clause nesting | Ignored | **Multi-level indexing** |
+| Tempo/kazo/nombro | Scoring | Scoring (no change) |
+
+**The key shift**: Move structural information from scoring-time to index-time. This gives us O(1) structural matching instead of O(n) re-ranking.
 
 ---
 
 ## Open Questions
 
-1. **How to weight partial predicate matches?** (verb matches but objects differ)
-2. **Should we index by predicate frame directly?** (fond:esperant → doc_ids)
-3. **How to handle complex sentences with multiple predicates?**
-4. **Optimal synonym hop depth?** (2 hops seems right, 3+ gets noisy)
+1. **Predicate index size**: How many triples? (~3x doc count?)
+2. **Synonym expansion in predicates**: Expand verb, subj, obj, or all?
+3. **Multi-predicate sentences**: Index all predicates or just main?
+4. **Weight tuning**: How to optimize 8 component weights?
 
 ---
 
