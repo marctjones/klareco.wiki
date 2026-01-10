@@ -26,11 +26,11 @@ Traditional retrieval treats documents as bags of terms. AST-aware retrieval sho
 RelevanceScore = Σ(component_score × weight)
 
 Components:
-1. Predicate Match × 3.0        - Verb frame alignment
+1. Predicate Match × 3.0         - Verb frame alignment
 2. Role-Aligned Root Match × 2.0 - Roots in matching grammatical roles
 3. Question Type Satisfaction × 2.0 - Answer structure matches expected
 4. Grammatical Agreement × 1.0   - Tense/case/number alignment
-5. Synonym-Expanded Match × 0.5  - Matches via synonym graph
+5. Synonym Match × (source_confidence × chain_discount) - See synonym section
 ```
 
 ### 1. Predicate Match (weight: 3.0)
@@ -106,9 +106,11 @@ vs:     "Ni fondOS asocion..."    ✗ futuro (wrong tense)
 - **kazo**: nominativo, akuzativo
 - **nombro**: singularo, pluralo
 
-### 5. Synonym-Expanded Match (weight: 0.5)
+### 5. Synonym-Expanded Match
 
-Lower weight because indirect match. See next section.
+**Key insight**: A dictionary-confirmed synonym IS the same meaning. The discount should come from uncertainty about the synonym relationship, not from the match itself.
+
+See next section for full details.
 
 ---
 
@@ -121,7 +123,7 @@ The messy reality: documents may use different words for the same concepts.
 Query: "Kiu **fondis** Esperanton?"
 Relevant doc might say: "Zamenhof **kreis** Esperanton" (used "kre" not "fond")
 
-Both mean "created/founded" - semantically equivalent but lexically different.
+Both mean "created/founded" - semantically equivalent but lexically different. If a dictionary confirms they are synonyms, **this document is just as relevant as one using "fond"**.
 
 ### Synonym Graph Structure
 
@@ -133,18 +135,47 @@ Klareco uses a Kuzu graph database with explicit synonym relationships:
 (kre)  ─[:SYNONYM]→ (far)  # transitive: fond→kre→far
 ```
 
-### Transitive Synonym Expansion
+### The Two-Factor Synonym Weight Model
 
-1. **Direct synonyms** (1 hop): fond → {kre, establ}
-2. **Transitive synonyms** (2 hops): fond → kre → {far, konstrukt}
+Synonym match weight is determined by TWO independent factors:
 
-**Diminishing weights by distance:**
 ```
-Direct match:     × 1.0
-1-hop synonym:    × 0.7
-2-hop synonym:    × 0.4
-3+ hop synonym:   × 0.2
+weight = source_confidence × chain_discount
 ```
+
+#### Factor 1: Source Confidence
+
+How much do we trust that these words are truly synonymous?
+
+| Source | Confidence | Rationale |
+|--------|------------|-----------|
+| ReVo dictionary | 1.0 | Human lexicographers confirmed equivalence |
+| PIV | 1.0 | Authoritative Esperanto dictionary |
+| Fundamento | 1.0 | Zamenhof's official definitions |
+| Corpus co-occurrence | 0.6 | Statistical pattern - might be topical, not semantic |
+| Embedding similarity | 0.4 | Neural guess - often wrong |
+
+#### Factor 2: Chain Discount (Transitive Only)
+
+How far did we traverse to infer the relationship?
+
+| Relationship | Discount | Rationale |
+|--------------|----------|-----------|
+| Direct (in dictionary) | × 1.0 | Lexicographer said so |
+| 1-hop transitive | × 0.7 | Inferred: A=B, B=C ∴ A≈C |
+| 2-hop transitive | × 0.5 | More inference, more drift |
+| 3+ hop transitive | × 0.3 | Getting noisy |
+
+#### Combined Examples
+
+| Synonym Relationship | Calculation | Final Weight |
+|---------------------|-------------|--------------|
+| fond→kre (ReVo direct) | 1.0 × 1.0 | **1.0** (full match!) |
+| fond→kre (embedding) | 0.4 × 1.0 | 0.4 |
+| fond→kre→far (ReVo chain) | 1.0 × 0.7 | 0.7 |
+| fond→kre→far (embedding chain) | 0.4 × 0.7 | 0.28 |
+
+**The key point**: A ReVo-confirmed direct synonym scores **the same as an exact match**. The human lexicographers already did the work of confirming semantic equivalence.
 
 ### Antonym Handling
 
@@ -162,20 +193,10 @@ Antonyms are structurally related but semantically opposite:
 3. **Definition questions**: "Kio estas malbona?" might be answered by "La malo de bona"
 
 **Antonym scoring:**
-- Direct antonym match: +0.3 (related but opposite)
-- In negated context: +0.8 (actually what we want)
+- Direct antonym match (normal context): +0.3 (related but opposite)
+- Direct antonym match (negated context): +0.8 (actually what we want)
 
-### Synonym Source Priority
-
-Not all synonyms are equal. Weight by source reliability:
-
-| Source | Weight | Example |
-|--------|--------|---------|
-| ReVo dictionary | 1.0 | Official Esperanto definitions |
-| PIV | 1.0 | Comprehensive Esperanto dictionary |
-| Fundamento | 1.0 | Zamenhof's official roots |
-| Corpus co-occurrence | 0.6 | Statistical similarity |
-| Embedding similarity | 0.4 | Neural model suggestion |
+Detection: Look for "ne" in the query AST modifying the relevant root.
 
 ---
 
