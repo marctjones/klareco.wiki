@@ -58,3 +58,10 @@ for slot, weight in slot_weights.items():
   - `_compute_slot_similarity()` - Compare slots with weighting
   - `_hnsw_prefilter()` - HNSW + slot reranking
   - `_keyword_prefilter()` - Keyword + slot reranking
+
+## Related Issues
+
+- #96: Fixed averaged embeddings → slot-based reranking
+- #95: Fixed keyword prefilter to require ALL terms
+- #97: Semantic keyword expansion (future)
+- #98: Hybrid prefilter (future)
