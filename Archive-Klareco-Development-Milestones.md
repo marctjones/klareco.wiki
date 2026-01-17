@@ -1,3 +1,13 @@
+> ⚠️ **HISTORICAL DOCUMENT**
+>
+> This page documents an earlier architectural exploration (pre-2026-01-17).
+>
+> **Current architecture**: [[Current-Architecture]] - Multi-model semantic architecture (M0/Stage1/M1/M2/M3)
+>
+> **Why preserved**: Educational value - shows evolution of thinking about Klareco's development approach.
+>
+> ---
+
 # Klareco Development Milestones
 
 This page outlines Klareco's phased development roadmap, comparing against reference open-weight LLMs at each stage.

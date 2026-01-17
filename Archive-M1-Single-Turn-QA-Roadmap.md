@@ -1,3 +1,13 @@
+> ⚠️ **HISTORICAL DOCUMENT**
+>
+> This page documents an earlier architectural exploration (pre-2026-01-17).
+>
+> **Current architecture**: [[Current-Architecture]] - Multi-model semantic architecture (M0/Stage1/M1/M2/M3)
+>
+> **Why preserved**: Educational value - shows evolution of thinking about Klareco's development approach.
+>
+> ---
+
 # M1 Roadmap: Single-Turn Q&A
 
 **Target**: Match OLMo 1B Instruct on single-turn Esperanto Q&A

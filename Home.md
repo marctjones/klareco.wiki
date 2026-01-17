@@ -12,94 +12,153 @@ Klareco is a **Pure Esperanto AI** that maximizes deterministic processing and m
 
 - **New to Esperanto?** → Start with [[Esperanto Grammar Reference]]
 - **New to LLMs?** → Read [[LLM Architecture Fundamentals]]
-- **Want to understand the architecture?** → Read [[Neuro-Symbolic Architecture]]
+- **Want to understand the architecture?** → Read **[[Current-Architecture]]** ⭐
 - **Why does this matter?** → Read [[Why AST Changes Everything]]
 - **Working with code?** → See the [README](https://github.com/marctjones/klareco)
 
 ---
 
-## Core Concepts
+## Current Architecture (2026-01-17)
 
-### Language & Grammar
-- **[[Esperanto Grammar Reference]]** - Complete guide to Esperanto's 16 rules and morphology
-- **[[Compositional Embeddings]]** - How root + prefix + suffix embeddings work
+Klareco uses a **multi-model semantic architecture** with specialized models working together:
 
-### Semantic Learning
-- **[[Semantic Learning Approaches]]** - Survey of how AI learns meaning (symbolic, neural, neuro-symbolic)
-- **[[Embedding Training Strategies]]** - Evaluation of 19 training strategies for Esperanto
-- **[[AST-Native Training]]** - How to train neural models on AST structure (not tokens)
+```
+M0: Parser (0 params, deterministic)
+  ↓
+Stage 1: Root Embeddings (~320K params)
+  ↓
+M1: Selectional Preference (~10M params)
+  ↓
+M2: Taxonomic + Discourse (~40-50M params)
+  ↓
+M3: Orchestration (0 learned params)
 
-### Architecture & Design
-- **[[Why AST Changes Everything]]** - The paradigm shift: why regular grammar + AST enables 10-50x smaller models
-- **[[Neuro-Symbolic Architecture]]** - Klareco's hybrid approach: symbolic parsing + neural reasoning
-- **[[Deterministic vs Learned Boundaries]]** - Design philosophy: what to hardcode vs learn
-- **[[LLM Architecture Fundamentals]]** - Traditional LLMs vs Klareco (5-50x parameter savings)
-- **[[AST Structure and Theory]]** - Abstract Syntax Trees for deterministic parsing
+Total: 60-70M parameters (vs 1B+ for typical LLMs)
+```
 
-### Implementation
-- **[[Two-Stage Retrieval Architecture]]** - Hybrid retrieval (structural + neural)
-- **[[RAG System Overview]]** - Retrieval-augmented generation for Q&A
-
-### Reference Models
-- **[[Klareco vs Traditional LLMs]]** - Detailed comparison with GPT, BERT, etc.
-- **[[Deep Learning Models Reference]]** - Survey of relevant model architectures
-- **[[Llama 3.1 8B Instruct Reference]]** - Reference architecture study
-- **[[OLMo Reference Architecture]]** - Open model analysis
-- **[[Pythia Training Dynamics]]** - Training insights from Pythia
+**See [[Current-Architecture]] for complete documentation.**
 
 ---
 
-## Project Links
+## Core Principles
 
-- **[GitHub Repository](https://github.com/marctjones/klareco)** - Code and issues
-- **[Discussions](https://github.com/marctjones/klareco/discussions)** - Research findings and ideas
-- **[Issues](https://github.com/marctjones/klareco/issues)** - Epics and tasks
+### Essential Concepts
+- **[[Function-Word-Exclusion-Principle]]** - Why function words are handled deterministically
+- **[[Decomposable-Contributions:-The-Attribution-Principle]]** - How we achieve explainability
+- **[[Deterministic-vs-Learned-Boundaries]]** - Design philosophy: what to hardcode vs learn
+- **[[Fundamento-Centered-Training]]** - Training approach
+
+### Architecture & Design
+- **[[Current-Architecture]]** ⭐ - Multi-model architecture (M0/Stage1/M1/M2/M3)
+- **[[Why-AST-Changes-Everything]]** - The paradigm shift
+- **[[Neuro-Symbolic-Architecture]]** - Hybrid symbolic + neural approach
+- **[[AST-Enrichment-Pipeline]]** - Staged pipeline design
+- **[[AST-as-Thoughts-Architecture]]** - ASTs as internal reasoning
+
+---
+
+## Implementation Guides
+
+### Language & Grammar
+- **[[Esperanto-Grammar-Reference]]** - Complete guide to Esperanto's 16 rules
+- **[[Fundamento-de-Esperanto]]** - Authoritative reference
+- **[[Authoritative-Esperanto-Texts]]** - Data sources
+
+### Embeddings & Training
+- **[[Compositional-Embeddings]]** - Root + affix embedding theory
+- **[[Compositional-Embedding-Training-Strategy]]** - Training methodology
+- **[[AST-Native-Training]]** - Training on AST structure
+- **[[Root-Embedding-Training-Lessons-Learned]]** - Historical lessons
+
+### Retrieval & RAG
+- **[[Two-Stage-Retrieval-Architecture]]** - Hybrid structural + neural retrieval
+- **[[RAG-System-Overview]]** - Retrieval-augmented generation
+- **[[AST-Aware-Retriever-Design]]** - AST-first retrieval
+
+### Testing
+- **[[Testing-Strategy]]** - Four-tier testing approach
+
+---
+
+## Learning Resources
+
+### Semantic Learning (Educational)
+- **[[Semantic-Learning-Approaches]]** - Survey of AI semantic learning
+- **[[Embedding-Training-Strategies]]** - Comparison of 19 strategies
+- **[[LLM-Architecture-Fundamentals]]** - Traditional LLM basics
+
+### Reference Models
+- **[[Klareco-vs-Traditional-LLMs]]** - Detailed comparison
+- **[[Deep-Learning-Models-Reference]]** - Model architecture survey
+- **[[Llama-3.1-8B-Instruct-Reference]]** - Reference architecture
+- **[[OLMo-Reference-Architecture]]** - Open model analysis
+- **[[Pythia-Training-Dynamics]]** - Training insights
+
+---
+
+## Project Status (2026-01-17)
+
+**Current Phase**: Multi-Model Semantic Architecture
+
+### ✅ Complete
+- **M0 Parser**: 16 grammar rules, 91.8% parse rate on 4.2M sentences
+- **Stage 1 Root Embeddings**: 320K params (needs retrain due to vocabulary issue #479)
+- **Kuzu Graph Database**: 5.2GB AST-first retrieval infrastructure
+- **Enhanced Corpus**: 4.2M parsed sentences with ASTs (35GB)
+
+### 🚧 In Progress
+- **M1 Selectional Preference**: 10M param model, 80.2% accuracy (Issue #475)
+- **Stage 1 Retrain**: Fixing vocabulary corruption (Issue #479 - CRITICAL)
+
+### ❌ TODO
+- **M2 Taxonomic Model**: IS-A relationships, 10M params (Issue #443)
+- **M2 Discourse Model**: Passage coherence, 30-50M params (Issue #444)
+- **M3 Orchestration**: Multi-model coordination (Issue #449)
+
+**Priority**: Fix Stage 1 vocabulary (#479) → Fix M1 object selectional (#475) → Build M2 models
 
 ---
 
 ## Key Results
 
-- **95% parse quality** on 4.2M sentence M1 corpus (≥0.7 parse rate)
-- **4.2M sentences** from Wikipedia + books with rich metadata
-- **709K parameters** for morpheme-aware embeddings (81% reduction from 3.9M baseline)
-- **5,000 root vocabulary** covering 81.2% of 78M word instances
-- **100% grammatical correctness** (deterministic generation)
+- **91.8% parse rate** on 4.2M sentence corpus
+- **4.2M sentences** from Wikipedia + 108 Gutenberg books
+- **320K parameters** for root embeddings (vs millions for full-word embeddings)
+- **Function word exclusion** prevents embedding collapse
+- **100% grammatical correctness** (deterministic generation via deparser)
+- **5.2GB Kuzu index** for O(1) AST-first retrieval
 
 ---
 
-## Implementation Status (December 2024)
+## Project Links
 
-**Current Phase**: M1 - Single-Turn QA (Month 1-6)
-- Foundation Complete: Parser (95% quality), M1 Enhanced Corpus (4.2M sentences), Morpheme-Aware Embeddings (709K params)
-- In Progress: Morpheme-aware training script and model training
-- Next: Reasoning core architecture and training
-
-**Milestone Progress**:
-- **M1 Enhanced Corpus**: Complete (4.2M sentences, 18.5GB, Issues #28, #41)
-- **Morpheme-Aware Embeddings**: Architecture complete (Issues #42, #43)
-- **Training**: Implementation in progress (Issues #44, #45)
-
-See [[M1-Implementation-Plan]] and [[Klareco-Development-Milestones]] for detailed roadmap.
+- **[GitHub Repository](https://github.com/marctjones/klareco)** - Code and CURRENT_PLAN.md
+- **[Discussions](https://github.com/marctjones/klareco/discussions)** - Research findings
+- **[Issues](https://github.com/marctjones/klareco/issues)** - Active tasks and bugs
 
 ---
 
 ## Wiki Organization
 
-This wiki follows a conceptual hierarchy:
+This wiki is organized into:
 
-```
-Semantic Learning (broad AI context)
-    └── Neuro-Symbolic Architecture (Klareco's approach)
-            ├── Deterministic Components
-            │       ├── Esperanto Grammar Reference
-            │       └── AST Structure and Theory
-            └── Learned Components
-                    ├── Compositional Embeddings
-                    ├── Embedding Training Strategies
-                    └── AST-Native Training
-```
+1. **Core Principles** - Fundamental concepts (function word exclusion, decomposable contributions)
+2. **Current Architecture** - M0/Stage1/M1/M2/M3 multi-model design
+3. **Implementation** - Practical guides for embeddings, retrieval, training
+4. **Learning Resources** - Educational content on semantic learning and LLMs
+5. **Reference** - Comparison models and architectural surveys
+6. **Historical Archive** - Earlier explorations (marked with ⚠️ HISTORICAL banner)
 
-**Navigation Tips**:
-- Each page has "Related Documentation" links at the bottom
-- Use browser search (Ctrl+F) within pages
-- Check the sidebar for the full page list
+**Navigation**:
+- Start with **[[Current-Architecture]]** for overview
+- Use sidebar for full page list
+- Each page has "See Also" links
+- Historical pages clearly marked
+
+---
+
+## Historical Note
+
+The current multi-model architecture (M0/Stage1/M1/M2/M3) was solidified in January 2026 after extensive experimentation. Earlier explorations used different naming (M1=Single-Turn QA, M2=Multi-Turn Chat, M3=Complex Reasoning) and are preserved in the Historical Archive section for educational value.
+
+**See**: [[Current-Architecture]] for the current approach
