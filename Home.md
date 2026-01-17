@@ -157,8 +157,10 @@ This wiki is organized into:
 
 ---
 
-## Historical Note
+## Project History
 
 The current multi-model architecture (M0/Stage1/M1/M2/M3) was solidified in January 2026 after extensive experimentation. Earlier explorations used different naming (M1=Single-Turn QA, M2=Multi-Turn Chat, M3=Complex Reasoning) and are preserved in the Historical Archive section for educational value.
 
-**See**: [[Current-Architecture]] for the current approach
+**📚 [[Klareco-Development-History]]** - Complete development history from inception through 5 architectural phases
+
+**See also**: [[Current-Architecture]] for the current approach
