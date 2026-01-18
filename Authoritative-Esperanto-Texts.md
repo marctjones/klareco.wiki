@@ -12,6 +12,171 @@ Unlike natural languages that evolved organically, Esperanto has a clear hierarc
 
 ---
 
+## Tier 0: Gold Standard Corpus (Acquired January 2026)
+
+**Status**: ✅ **COMPLETE - 27,076 sentences extracted and validated**
+
+### Acquisition Summary
+
+- **Sources**: 6 authoritative files (4 literary, 2 grammar)
+- **Total**: 3.95M characters cleaned and validated
+- **Extracted**: 27,076 sentences with rich metadata
+- **Parse Rate**: 94.7% average (excellent quality)
+- **Quality**: All files verified with 12/12 Esperanto diacritics
+
+### Sources Acquired
+
+#### 1. PMEG v15.5 (2024) - Modern Authoritative Grammar
+
+**Authority**: Highest (modern) - Bertilo Wennergren's complete grammar reference
+**Location**: `data/cleaned/eo/tier0/pmeg.txt` (1.77M chars)
+**Extracted**: `data/extracted/eo/tier0/grammar/pmeg_sentences.jsonl` (14,451 sentences)
+**Parse Quality**: 100% parse rate
+**Content Breakdown**: 17.7% examples, 82.3% explanations
+
+**Training Use**:
+- Gold-standard grammatical patterns
+- Modern usage examples
+- Edge case disambiguation
+- Authoritative example/explanation pairs
+
+#### 2. Lingvaj Respondoj (1889-1913) - Zamenhof's Grammar Q&A
+
+**Authority**: Absolute - Zamenhof's definitive answers to usage questions
+**Location**: `data/cleaned/eo/tier0/lingvaj_respondoj.txt` (1.08M chars)
+**Extracted**: `data/extracted/eo/tier0/grammar/lingvaj_respondoj_sentences.jsonl` (5,276 sentences)
+**Parse Quality**: 100% parse rate
+**Content Breakdown**: 20.0% examples, 80.0% explanations
+
+**Training Use**:
+- Authoritative disambiguation of edge cases
+- Historical linguistic authority
+- Canonical interpretations of grammar rules
+- Question-answer pairs for reasoning
+
+#### 3. Ekzercaro (1894) - Zamenhof's Exercises
+
+**Authority**: Constitutional - Part of Fundamento
+**Location**: `data/cleaned/eo/tier0/ekzercaro.txt` (154K chars)
+**Extracted**: `data/extracted/eo/tier0/literary/ekzercaro_sentences.jsonl` (673 sentences)
+**Parse Quality**: 75% overall (90%+ after historical metadata section)
+
+**Training Use**:
+- Pedagogical examples demonstrating grammar rules
+- Progressive difficulty levels
+- Canonical sentence structures
+
+#### 4. Fundamenta Krestomatio (1903) - Zamenhof's Literary Anthology
+
+**Authority**: Constitutional - Zamenhof's curated model texts
+**Location**: `data/cleaned/eo/tier0/krestomatio.txt` (734K chars)
+**Source**: Project Gutenberg #8224
+**Extracted**: `data/extracted/eo/tier0/literary/krestomatio_sentences.jsonl` (5,190 sentences)
+**Parse Quality**: 96% parse rate
+**Format Note**: Converted from x-notation to Unicode
+
+**Training Use**:
+- High-quality literary Esperanto
+- Canonical usage patterns
+- Poetry and prose examples
+- Sophisticated language structures
+
+#### 5. Alice in Wonderland (1910) - Early Literary Translation
+
+**Authority**: High - E.L. Kearney's quality translation
+**Location**: `data/cleaned/eo/tier0/alice.txt` (152K chars)
+**Source**: Project Gutenberg #17482
+**Extracted**: `data/extracted/eo/tier0/literary/alice_sentences.jsonl` (1,128 sentences)
+**Parse Quality**: 100% parse rate
+
+**Training Use**:
+- Narrative structure
+- Dialogue patterns
+- Descriptive prose
+- Character interactions
+
+#### 6. Andersen Tales (1907) - Early Literary Translation
+
+**Authority**: High - Quality translation of Andersen's fairy tales
+**Location**: `data/cleaned/eo/tier0/andersen.txt` (50K chars)
+**Source**: Project Gutenberg #27915
+**Extracted**: `data/extracted/eo/tier0/literary/andersen_sentences.jsonl` (358 sentences)
+**Parse Quality**: 97% parse rate
+
+**Training Use**:
+- Literary prose
+- Fairy tale narrative style
+- Story structure
+
+### Metadata Structure
+
+Each Tier 0 sentence includes comprehensive metadata:
+
+```json
+{
+  "sentence": "Oni atentu, ke la nova uzmani ero de GE estas tute nebezon ata...",
+  "source": "pmeg",
+  "source_title": "Plena Manlibro de Esperanta Gramatiko",
+  "author": "Bertilo Wennergren",
+  "year": 2024,
+  "tier": 0,
+  "quality": "authoritative",
+  "source_type": "grammar_reference",
+  "sentence_type": "explanation",
+  "sentence_id": 8742,
+  "version": "15.5"
+}
+```
+
+### Training Weights
+
+Tier 0 sentences should receive higher weights in training:
+
+- **Standard corpus**: weight = 1.0
+- **Tier 0 corpus**: weight = 10.0
+- **Fundamento Universala Vortaro**: weight = 100.0 (definitional)
+
+### Usage Guidelines
+
+**Parser Validation:**
+- Tier 0 parse failures indicate parser bugs, not data quality issues
+- Target: 100% parse rate on all Tier 0 sources
+- Any failure on Tier 0 should trigger parser investigation
+
+**Model Training:**
+- High-weight samples for root embeddings
+- Gold-standard semantic patterns for M1 selectional preferences
+- Authoritative examples for disambiguation in M2/M3
+
+**Test Suites:**
+- All regression tests should use Tier 0 examples when available
+- Tier 0 sentences serve as invariants (should always parse correctly)
+
+### Pending Tier 0 Sources
+
+#### Proverbaro Esperanta (1910)
+**Status**: Acquisition script ready, not yet executed
+**Expected**: 2,630 proverbs by Zamenhof
+**Issue**: #520
+
+#### PAG - Plena Analiza Gramatiko (1985)
+**Status**: Acquired but needs OCR (0/12 diacritics due to special font encoding)
+**Expected**: 1.4M chars when OCR complete
+**Issue**: #523
+
+#### Austrian National Library Collection
+**Status**: Not yet explored (28,000+ digitized Esperanto items)
+**Issue**: #522
+
+### Related Issues
+
+- #518 - Main Tier 0 tracking issue
+- #517, #519, #524, #521 - Individual acquisition issues (all closed ✅)
+- #520 - Proverbaro acquisition (pending)
+- #523 - PAG OCR (pending)
+
+---
+
 ## Tier 1: Constitutional (Immutable)
 
 ### Fundamento de Esperanto (1905)
@@ -39,18 +204,24 @@ See: [[Fundamento-de-Esperanto]]
 
 ### Fundamenta Krestomatio (1903)
 
+**Status**: ✅ **ACQUIRED and EXTRACTED** (see Tier 0 section above)
+
 **Authority**: High - Written/curated by Zamenhof as reading material
-**Location**: `data/gutenberg_esperanto/08224_Fundamenta_Krestomatio.txt`
+**Location**: `data/cleaned/eo/tier0/krestomatio.txt` (734K chars)
+**Extracted**: 5,190 sentences in JSONL format
+**Parse Quality**: 96% parse rate
 
 A reading anthology containing:
 - Model texts for learners
 - Early Esperanto literature
+- Poetry and prose
 - Demonstrates canonical usage patterns
 
 **Training Use**: High-confidence corpus for:
 - Root usage in context
 - Sentence structure patterns
-- Style and register examples
+- Literary style and register
+- Sophisticated language constructions
 
 ### Dua Libro de l' Lingvo Internacia (1888)
 
@@ -166,16 +337,21 @@ Available texts:
 
 ## Data Availability Summary
 
-| Source | Entries/Sentences | Format | In Klareco |
-|--------|-------------------|--------|------------|
-| Fundamento UV | ~2,600 roots | 5-lang parallel | Yes |
-| Fundamento Ekzercaro | ~500 sentences | Esperanto | Yes |
-| Fundamenta Krestomatio | ~2,000 sentences | Esperanto | Yes |
-| Plena Vortaro | ~15,000 entries | Eo definitions | Yes |
-| ESPDIC | ~63,000 entries | EN-EO pairs | Yes |
-| Wikipedia | ~4M sentences | Esperanto | Yes |
-| Gutenberg | ~50K sentences | Esperanto | Yes |
-| Tatoeba | ~270K pairs | EN-EO parallel | Yes |
+| Source | Entries/Sentences | Format | Status | Tier |
+|--------|-------------------|--------|--------|------|
+| **Tier 0 Corpus** | **27,076 sentences** | **JSONL** | **✅ Extracted** | **0** |
+| ├─ PMEG v15.5 | 14,451 sentences | JSONL | ✅ Extracted | 0 |
+| ├─ Lingvaj Respondoj | 5,276 sentences | JSONL | ✅ Extracted | 0 |
+| ├─ Ekzercaro | 673 sentences | JSONL | ✅ Extracted | 0 |
+| ├─ Fundamenta Krestomatio | 5,190 sentences | JSONL | ✅ Extracted | 0 |
+| ├─ Alice in Wonderland | 1,128 sentences | JSONL | ✅ Extracted | 1 |
+| └─ Andersen Tales | 358 sentences | JSONL | ✅ Extracted | 1 |
+| Fundamento UV | ~2,600 roots | 5-lang parallel | Yes | 1 |
+| Plena Vortaro | ~15,000 entries | Eo definitions | Yes | 3 |
+| ESPDIC | ~63,000 entries | EN-EO pairs | Yes | 3 |
+| Wikipedia | ~4M sentences | Esperanto | Yes | 4 |
+| Gutenberg (other) | ~50K sentences | Esperanto | Yes | 4 |
+| Tatoeba | ~270K pairs | EN-EO parallel | Yes | 4 |
 
 ---
 
@@ -237,4 +413,4 @@ For each training example, track:
 
 ---
 
-*Last updated: December 2024*
+*Last updated: January 2026 - Tier 0 corpus acquisition complete (27,076 sentences)*
