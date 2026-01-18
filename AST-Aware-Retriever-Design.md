@@ -456,7 +456,14 @@ for doc in top_k_docs:
 - [ ] Track clause depth in predicate index
 - [ ] Add embedded clause scoring
 
-### Phase 5: Integration & Tuning
+### Phase 5: Context-Enhanced AST
+- [ ] Implement coreference resolver (pronoun → antecedent)
+- [ ] Add discourse relation detection (tamen, do, ĉar, etc.)
+- [ ] Build topic chain tracker
+- [ ] Index coreference and discourse relations in Kuzu
+- [ ] Enrich retrieval with resolved references
+
+### Phase 6: Integration & Tuning
 - [ ] Combine all components
 - [ ] Tune weights on validation set
 - [ ] Benchmark against current system
@@ -478,12 +485,191 @@ for doc in top_k_docs:
 
 ---
 
+## Context-Enhanced AST Annotation
+
+### The Opportunity
+
+Currently, each sentence is parsed in isolation. But neighboring sentences provide context that could enrich the AST with additional deterministic information.
+
+### What Context Can Capture (Deterministically)
+
+#### 1. Coreference Resolution
+
+```
+Sentence 1: "Zamenhof kreis Esperanton."
+Sentence 2: "Li publikigis ĝin en 1887."
+
+Current AST for S2:
+  subjekto: {pronomo: "li"}          ← WHO is "li"?
+  objekto: {pronomo: "ĝin"}          ← WHAT is "ĝin"?
+
+Context-Enhanced AST:
+  subjekto: {pronomo: "li", referent: "zamenhof", source: "S1.subjekto"}
+  objekto: {pronomo: "ĝin", referent: "esperant", source: "S1.objekto"}
+```
+
+**Why this is tractable**: Esperanto pronouns are explicit about gender/number:
+- `li` = masculine singular → find nearest masculine noun
+- `ŝi` = feminine singular → find nearest feminine noun
+- `ĝi` = neuter singular → find nearest neuter noun (or thing)
+- `ili` = plural → find nearest plural noun phrase
+
+The accusative `-n` on `ĝin` tells us it's an object, further constraining resolution.
+
+#### 2. Implicit Argument Recovery
+
+```
+"Esperanto estas facila. Lerni [??] ne postulas jarojn."
+
+Context-Enhanced AST:
+  verbo: "lern"
+  objekto: {implicit: true, inferred: "esperant", source: "previous_subject"}
+```
+
+Esperanto's explicit accusative marking tells us when an object is "missing."
+
+#### 3. Discourse Relation Annotation
+
+Esperanto has explicit discourse markers that signal relationships:
+
+| Marker | Relation | Example |
+|--------|----------|---------|
+| `tamen` | contrast | "Li estas riĉa. Tamen li ne estas feliĉa." |
+| `do` | consequence | "Pluvis. Do ni restis hejme." |
+| `ĉar` | cause | "Ni restis hejme, ĉar pluvis." |
+| `tial` | result | "Pluvis; tial la tero estas malseka." |
+| `sekve` | sequence | "Unue li vekiĝis. Sekve li matenmanĝis." |
+| `cetere` | addition | "Li parolas Esperanton. Cetere, li konas la francan." |
+
+```
+Context-Enhanced AST:
+  discourse_relation: "contrast"
+  contrast_with: {sentence_id: previous, topic: "riĉa"}
+```
+
+#### 4. Topic Chain Tracking
+
+Track what the discourse is "about" across sentences:
+
+```
+Document:
+  S1: "Zamenhof naskiĝis en Bjalistoko."
+  S2: "Li studis medicinon."
+  S3: "Lia lingvo nomiĝas Esperanto."
+  S4: "Esperanto havas 16 regulojn."
+
+Topic chains:
+  S1: topic_chain: ["zamenhof"]
+  S2: topic_chain: ["zamenhof"]           ← "li" continues topic
+  S3: topic_chain: ["zamenhof", "esperant"]  ← topic shift begins
+  S4: topic_chain: ["esperant"]           ← new topic established
+```
+
+**Retrieval benefit**: For a query about Esperanto, S3 and S4 have higher topic relevance than S1-S2, even though S3 mentions Zamenhof.
+
+### Kuzu Schema for Context-Enhanced AST
+
+```cypher
+-- Coreference annotations
+CREATE NODE TABLE Coreference (
+    id INT64 PRIMARY KEY,
+    pronoun_doc_id INT64,      -- sentence containing the pronoun
+    pronoun_role STRING,        -- 'subjekto', 'objekto', etc.
+    referent_doc_id INT64,      -- sentence containing the antecedent
+    referent_root STRING,       -- the resolved root
+    confidence FLOAT            -- resolution confidence
+)
+
+-- Discourse relations
+CREATE NODE TABLE DiscourseRelation (
+    id INT64 PRIMARY KEY,
+    source_doc_id INT64,
+    target_doc_id INT64,
+    relation_type STRING,       -- 'contrast', 'cause', 'sequence', etc.
+    marker STRING               -- the discourse marker that signaled this
+)
+
+-- Topic chains
+CREATE NODE TABLE TopicChain (
+    id INT64 PRIMARY KEY,
+    doc_id INT64,
+    topic_roots STRING[],       -- ordered list of current topics
+    topic_continuity FLOAT      -- how strongly this continues prev topic
+)
+```
+
+### What Still Requires Deep Learning
+
+Even with context-enhanced AST, some capabilities require learned models:
+
+| Capability | Context-Enhanced AST | Still Need DL? |
+|------------|---------------------|----------------|
+| Coreference resolution | **Deterministic** (pronouns explicit) | No |
+| Implicit arguments | **Mostly deterministic** | Minimal |
+| Discourse relations | **Deterministic** (explicit markers) | No |
+| Topic chain tracking | **Deterministic** | No |
+| **World knowledge** | Cannot capture | **Yes** |
+| **Semantic entailment** | Cannot capture | **Yes** |
+| **Pragmatic relevance** | Cannot capture | **Yes** |
+| **Connotation/register** | Cannot capture | **Yes** |
+
+### Examples of DL-Only Capabilities
+
+#### World Knowledge
+
+```
+Query: "Kiu inventis Esperanton?"
+Doc: "Zamenhof publikigis la Unuan Libron en 1887."
+```
+
+The AST knows "publikigis" and "inventis" are different verbs. Only world knowledge connects "publikigi unuan libron" with "inventi lingvon."
+
+#### Semantic Entailment
+
+```
+Query: "Ĉu Esperanto estas facila?"
+Doc: "Infanoj lernas Esperanton en monatoj, ne jaroj."
+```
+
+The doc doesn't SAY Esperanto is easy—it provides evidence. Recognizing this requires inference beyond parsing.
+
+#### Pragmatic Relevance
+
+```
+Query: "Kial Esperanto malsukcesis?"
+Doc: "Esperanto havas milionojn da parolantoj tutmonde."
+```
+
+This document is *highly relevant* because it contradicts the query's presupposition. But structural matching sees no overlap.
+
+### Implications for DL Component Design
+
+With context-enhanced AST handling coreference, discourse, and topic chains, the DL component can focus on:
+
+1. **Semantic Similarity Model** (~20M params)
+   - Root/phrase similarity beyond morphology
+   - "publikigi unuan libron" ≈ "inventi" in context of languages
+
+2. **Entailment Classifier** (~10M params)
+   - Does doc SUPPORT, CONTRADICT, or NEUTRAL to query?
+   - Critical for factual/reasoning questions
+
+3. **World Knowledge Probe** (optional, ~50M params)
+   - Factual associations not in corpus
+   - Could be distilled from larger model
+
+**Key principle**: DL for reasoning, not for grammar or discourse structure.
+
+---
+
 ## Open Questions
 
 1. **Predicate index size**: How many triples? (~3x doc count?)
 2. **Synonym expansion in predicates**: Expand verb, subj, obj, or all?
 3. **Multi-predicate sentences**: Index all predicates or just main?
 4. **Weight tuning**: How to optimize 8 component weights?
+5. **Context window for coreference**: How many previous sentences to consider? (2-3 likely sufficient)
+6. **Coreference confidence**: When is resolution ambiguous? (Multiple valid antecedents)
 
 ---
 
