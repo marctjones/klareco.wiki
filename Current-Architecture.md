@@ -1,21 +1,22 @@
-# Current Architecture (v2.0.0 - 2026-01-28)
+# Current Architecture (v2.1.0 - 2026-02-13)
 
-**Last updated**: 2026-01-28 (v2.0.0 Release)
-**Status**: ✅ **Working RAG system operational!**
+**Last updated**: 2026-02-13 (v2.1.0 - Semantic Enrichment Release)
+**Status**: ✅ **Working RAG system + Semantic enrichment operational!**
 
 ---
 
 ## Overview
 
-**Milestone Achieved**: Klareco has a **working question-answering system** with only **500K learned parameters** on a 5.3M sentence corpus!
+**Milestone Achieved**: Klareco has a **working question-answering system** with **~5.5M learned parameters** on a 5.3M sentence corpus!
 
 This proves the core thesis: **Small learned models work when built on deterministic linguistic structure.**
 
-**Philosophy**: Deterministic grammar + Compositional embeddings + Neural reranking = Explainable Q&A
+**Philosophy**: Deterministic grammar + Compositional embeddings + Semantic enrichment + Neural reranking = Explainable Q&A
 
-**Total learned parameters**: 500K (vs 1B+ for typical LLMs)
+**Total learned parameters**: ~5.5M (vs 1B+ for typical LLMs)
 - Compositional embeddings: 320K params
 - Neural reranker: 180K params
+- Entity classifier (Tier 3 semantic enrichment): ~5M params
 
 ---
 
@@ -36,6 +37,15 @@ INPUT: "Kiu fondis Esperanton?"
 │  - Question type: who/what/when/where/why   │
 │  - Entity detection: Esperanton (language)  │
 │  - Expected answer type: person             │
+└─────────────────────────────────────────────┘
+    ↓
+┌─────────────────────────────────────────────┐
+│  Semantic Enrichment (NEW - hybrid)         │
+│  - Tier 1: 100% deterministic (Aristotle)  │
+│  - Tier 2: 70% deterministic (correlatives) │
+│  - Tier 3: GNN classifier (5M params)       │
+│  - 286 fine-grained semantic types          │
+│  - Function word exclusion principle        │
 └─────────────────────────────────────────────┘
     ↓
 ┌─────────────────────────────────────────────┐

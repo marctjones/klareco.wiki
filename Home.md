@@ -18,14 +18,15 @@ Klareco is a **Pure Esperanto AI** that maximizes deterministic processing and m
 
 ---
 
-## Current Status (v2.0.0 - 2026-01-28)
+## Current Status (v2.1.0 - 2026-02-13)
 
-**🎉 Working RAG System Operational!**
+**🎉 Working RAG System + Semantic Enrichment!**
 
-Klareco now has a **fully functional question-answering system** with only **500K learned parameters**:
+Klareco now has a **fully functional question-answering system** with **~5.5M learned parameters** and semantic enrichment:
 
 ```
-Query → M0 Parser → Entity Detection → AST-Aware Retrieval (5.3M docs)
+Query → M0 Parser → Semantic Enrichment (3-tier taxonomy)
+     → Entity Detection → AST-Aware Retrieval (5.3M docs)
      → Entity Boost → Quality Filter → Neural Reranker (180K params)
      → Answer Extraction → Response
 
@@ -35,7 +36,9 @@ Working demos:
 - "Kie naskiĝis Zamenhof?" → Locates birthplace (Białystok)
 ```
 
-**Learned parameters**: 320K compositional embeddings + 180K reranker = **500K total**
+**Learned parameters**: 320K compositional embeddings + 180K reranker + 5M entity classifier = **~5.5M total**
+
+**New**: [[Semantic-Enrichment-Module]] - 286-category taxonomy with 70% deterministic coverage!
 
 **See [[RAG-System-Overview]] and [[Current-Architecture]] for complete documentation.**
 
@@ -68,6 +71,7 @@ Working demos:
 ### Embeddings & Training
 - **[[Compositional-Embeddings]]** - Root + affix embedding theory
 - **[[Compositional-Embedding-Training-Strategy]]** - Training methodology
+- **[[Semantic-Enrichment-Module]]** ⭐ **NEW** - Three-tier entity taxonomy (286 types)
 - **[[AST-Native-Training]]** - Training on AST structure
 - **[[Root-Embedding-Training-Lessons-Learned]]** - Historical lessons
 
@@ -97,15 +101,17 @@ Working demos:
 
 ---
 
-## Project Status (v2.0.0 - 2026-01-28)
+## Project Status (v2.1.0 - 2026-02-13)
 
-**Current Phase**: Working RAG System → Enhancing Capabilities
+**Current Phase**: Working RAG System + Semantic Enrichment → Enhancing Capabilities
 
-### ✅ Working (v2.0.0)
+### ✅ Working (v2.1.0)
 - **RAG System**: Full Q&A pipeline operational on 5.3M sentence corpus
+- **Semantic Enrichment**: Three-tier entity taxonomy (286 types, 70% deterministic)
 - **M0 Parser**: 16 grammar rules, 91.8% parse rate on 4.2M sentences
 - **Compositional Embeddings**: 320K params, frozen for reranking
 - **Neural Reranker**: 180K params, learned relevance scoring
+- **Entity Classifier**: ~5M params GNN for Tier 3 fine-grained types
 - **Kuzu Graph Database**: 3GB AST-first retrieval infrastructure
 - **Entity Detection**: Question classification, entity recognition, relevance boosting
 
@@ -123,12 +129,13 @@ Working demos:
 
 ---
 
-## Key Results (v2.0.0)
+## Key Results (v2.1.0)
 
 **✅ Thesis Proven**: Small learned models work when built on deterministic structure!
 
-- **500K total learned parameters** answering real questions on 5.3M sentence corpus
+- **~5.5M total learned parameters** answering real questions on 5.3M sentence corpus
 - **Working Q&A system**: Correctly answers questions about Esperanto and Zamenhof
+- **Three-tier semantic enrichment**: 286 types, 70% deterministic, 85%+ accuracy on Tier 3
 - **91.8% parse rate** on 4.2M sentence corpus (deterministic AST foundation)
 - **5.3M sentence corpus** from Wikipedia + 108 Gutenberg books
 - **Entity-aware retrieval**: Question type detection, entity boosting (2.5x-3.75x)
